@@ -1,0 +1,99 @@
+/* =========================================
+   RIGHT-SIDE FLOATING TOAST NOTIFICATIONS
+========================================= */
+.global-toast-container {
+  position: fixed;
+  z-index: 1500;
+  top: 20px;
+  right: 20px;
+  width: min(360px, calc(100vw - 32px));
+  filter: drop-shadow(0 10px 24px rgba(20, 32, 48, 0.14));
+  animation: toast-slide-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.global-toast-container .status-message {
+  background: #ffffff;
+  border-width: 1.5px;
+}
+
+.global-toast-container .status-message-success {
+  border-color: #86d3b0;
+  background: #f2fbf6;
+}
+
+.global-toast-container .status-message-error {
+  border-color: #eba0a6;
+  background: #fff5f5;
+}
+
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* =========================================
+   PROPER FIELD VALIDATION STYLES
+========================================= */
+.project-form-field [aria-invalid="true"] {
+  border-color: #d94b55 !important;
+  background-color: #fffafa !important;
+  box-shadow: 0 0 0 3px rgba(217, 75, 85, 0.12) !important;
+}
+
+.field-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  color: #b4232d;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.field-error::before {
+  content: "!";
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fde2e4;
+  color: #b4232d;
+  font-size: 10px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.field-error-summary {
+  padding: 12px 15px;
+  border: 1px solid #f0c8cb;
+  border-left: 4px solid #d94b55;
+  border-radius: 9px;
+  color: #8e2a33;
+  background: #fff7f7;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.field-error-summary > strong {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.field-error-summary ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.field-error-summary li span {
+  font-weight: 700;
+}
