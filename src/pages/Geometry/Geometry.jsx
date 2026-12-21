@@ -186,7 +186,7 @@ function GeometryFormFields({ values, setField, fieldErrors }) {
         ))}
       </div>
       {isMaterial ? (
-        <>
+        <div className="geometry-formula-grid">
           <FormulaField
             label="AREA Formula"
             field="material_area_formula"
@@ -223,9 +223,9 @@ function GeometryFormFields({ values, setField, fieldErrors }) {
             setField={setField}
             fieldErrors={fieldErrors}
           />
-        </>
+        </div>
       ) : (
-        <>
+        <div className="geometry-formula-grid">
           <FormulaField
             label="Area Formula"
             field="calculation_area_formula"
@@ -244,7 +244,7 @@ function GeometryFormFields({ values, setField, fieldErrors }) {
             setField={setField}
             fieldErrors={fieldErrors}
           />
-        </>
+        </div>
       )}
     </>
   );
@@ -395,28 +395,28 @@ export function Geometry() {
       description: formValues.description.trim(),
       ...(isMaterial
         ? {
-            a: Boolean(formValues.a),
-            b: Boolean(formValues.b),
-            c: Boolean(formValues.c),
-            d: Boolean(formValues.d),
-            e1: Boolean(formValues.e1),
-            e2: Boolean(formValues.e2),
-            f1: Boolean(formValues.f1),
-            f2: Boolean(formValues.f2),
-            g1: Boolean(formValues.g1),
-            g2: Boolean(formValues.g2),
-            material_area_formula: formValues.material_area_formula.trim(),
-            dia: formValues.dia.trim(),
-            avg: formValues.avg.trim(),
-            vol: formValues.vol.trim(),
-          }
+          a: Boolean(formValues.a),
+          b: Boolean(formValues.b),
+          c: Boolean(formValues.c),
+          d: Boolean(formValues.d),
+          e1: Boolean(formValues.e1),
+          e2: Boolean(formValues.e2),
+          f1: Boolean(formValues.f1),
+          f2: Boolean(formValues.f2),
+          g1: Boolean(formValues.g1),
+          g2: Boolean(formValues.g2),
+          material_area_formula: formValues.material_area_formula.trim(),
+          dia: formValues.dia.trim(),
+          avg: formValues.avg.trim(),
+          vol: formValues.vol.trim(),
+        }
         : {
-            length: Boolean(formValues.length),
-            width_height: Boolean(formValues.width_height),
-            thickness: Boolean(formValues.thickness),
-            calculation_area_formula: formValues.calculation_area_formula.trim(),
-            calculation_volume_formula: formValues.calculation_volume_formula.trim(),
-          }),
+          length: Boolean(formValues.length),
+          width_height: Boolean(formValues.width_height),
+          thickness: Boolean(formValues.thickness),
+          calculation_area_formula: formValues.calculation_area_formula.trim(),
+          calculation_volume_formula: formValues.calculation_volume_formula.trim(),
+        }),
     };
 
     try {

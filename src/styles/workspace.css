@@ -614,7 +614,9 @@
   }
 }
 
-/* Compact Popup Modal for Sections / Accessories */
+/* =========================================
+   COMPACT POPUP MODAL (SECTIONS / ACCESSORIES)
+========================================= */
 .master-data-workspace-embedded {
   position: fixed;
   inset: 0;
@@ -637,7 +639,6 @@
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
   border: 1px solid #e2e8f0;
   display: block;
-  flex-direction: column;
 }
 
 .master-data-embedded-panel .project-view-heading {
@@ -668,6 +669,7 @@
   margin: 16px 20px 0;
   box-shadow: none;
   border: 1px solid #e2e8f0;
+  overflow: visible;
 }
 
 .master-data-embedded-panel .records-card:last-child {
@@ -693,7 +695,6 @@
   color: #0f172a;
 }
 
-/* Modal ke andar form grid 2-column compact rakhein */
 .master-data-embedded-panel .master-data-form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 16px;
@@ -752,7 +753,6 @@
   filter: brightness(1.04);
 }
 
-/* Dropdown menu ke items ko hover par colorful banayein */
 .profile-menu-panel a[role="menuitem"],
 .profile-menu-panel button[role="menuitem"] {
   border-radius: 8px;
@@ -767,4 +767,62 @@
 .profile-menu-panel button[role="menuitem"]:hover {
   background: #fff2f1;
   color: #b83d37;
+}
+
+/* =========================================
+   GEOMETRY FORM LAYOUT (CHECKBOXES & FORMULAS)
+========================================= */
+.geometry-section-title {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid #edf0f3;
+  color: #202c3d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.geometry-dimension-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 14px 16px;
+  border: 1px solid #e5eaf1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.geometry-dimension-grid .master-data-boolean-field {
+  min-height: 32px;
+  align-self: center;
+  gap: 8px;
+}
+
+.geometry-formula-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+.geometry-formula-field textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.geometry-formula-field small {
+  color: #7c899c;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+@media (max-width: 820px) {
+  .geometry-dimension-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .geometry-formula-grid {
+    grid-template-columns: 1fr;
+  }
 }
