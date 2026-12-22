@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
@@ -28,6 +28,9 @@ const calculationDimensions = [
   { key: "width_height", label: "Width / Height (m)" },
   { key: "thickness", label: "Thickness (m)" },
 ];
+
+const MATERIAL_VARS = ["A", "B", "C", "D", "E1", "E2", "F1", "F2", "G1", "G2"];
+const MATH_FUNCS = ["PI()", "SIN()", "COS()", "TAN()", "SQRT()", "ABS()"];
 
 const initialFormValues = {
   geometry_name: "",
@@ -141,11 +144,48 @@ function parseGeometryList(data) {
   return { records: list.map(normalizeGeometry).filter(Boolean), error: "" };
 }
 
-function FormulaField({ label, field, value, placeholder, help, setField, fieldErrors }) {
+function FormulaField({
+  label,
+  field,
+  value,
+  placeholder,
+  help,
+  tokens = [],
+  tokenHint,
+  setField,
+  fieldErrors,
+}) {
+  const textareaRef = useRef(null);
+
+  function insertToken(token) {
+    const el = textareaRef.current;
+    if (!el) {
+      setField(field, `${value}${token}`);
+      return;
+    }
+
+    const start = el.selectionStart ?? value.length;
+    const end = el.selectionEnd ?? value.length;
+    const nextValue = `${value.slice(0, start)}${token}${value.slice(end)}`;
+    setField(field, nextValue);
+
+    // Cursor ko inserted token ke baad (ya () ke beech) rakhein
+    const cursorOffset =
+      token.endsWith("()") && token !== "PI()" ? token.length - 1 : token.length;
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + cursorOffset, start + cursorOffset);
+    });
+  }
+
   return (
-    <label className="project-form-field geometry-formula-field">
-      <span>{label}</span>
+    <div className="project-form-field geometry-formula-field">
+      <label htmlFor={`formula-${field}`}>
+        <span>{label}</span>
+      </label>
       <textarea
+        ref={textareaRef}
+        id={`formula-${field}`}
         rows={3}
         aria-invalid={Boolean(fieldErrors[field])}
         aria-describedby={fieldErrors[field] ? `${field}-error` : undefined}
@@ -154,8 +194,25 @@ function FormulaField({ label, field, value, placeholder, help, setField, fieldE
         placeholder={placeholder}
       />
       <small>{help}</small>
+
+      {tokens.length > 0 && (
+        <div className="geometry-token-list" role="group" aria-label={`Insert token for ${label}`}>
+          {tokens.map((token) => (
+            <button
+              key={token}
+              type="button"
+              className="geometry-token-chip"
+              onClick={() => insertToken(token)}
+            >
+              {token}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tokenHint && <small className="geometry-token-hint">{tokenHint}</small>}
       <FieldError field={field} errors={fieldErrors} />
-    </label>
+    </div>
   );
 }
 
@@ -165,12 +222,35 @@ function GeometryFormFields({ values, setField, fieldErrors }) {
     ? materialDimensions.map((key) => ({ key, label: key.toUpperCase() }))
     : calculationDimensions;
 
+  const materialAreaTokens = [...MATERIAL_VARS, ...MATH_FUNCS];
+  const materialDiaTokens = [...MATERIAL_VARS, "AREA", ...MATH_FUNCS];
+  const materialAvgTokens = [...MATERIAL_VARS, "AREA", "DIA", ...MATH_FUNCS];
+  const materialVolTokens = [...MATERIAL_VARS, "AREA", "DIA", "AVG", ...MATH_FUNCS];
+
+  const calcAreaTokens = ["LENGTH", "WIDTH_HEIGHT", "THICKNESS", ...MATH_FUNCS];
+  const calcVolTokens = ["LENGTH", "WIDTH_HEIGHT", "THICKNESS", "AREA", ...MATH_FUNCS];
+
   return (
     <>
       <div className="geometry-section-title">
         {isMaterial ? "Material Geometry" : "Calculation Geometry"}
       </div>
-      <div className="geometry-dimension-grid">
+
+      {/* Info Banner */}
+      <div className={`geometry-info-banner ${isMaterial ? "is-material" : "is-calculation"}`}>
+        <strong>Required Input Fields:</strong>{" "}
+        {isMaterial
+          ? "Select only the fields required for this Material Geometry."
+          : "Select only the fields required for this Calculation Geometry."}
+        {isMaterial && (
+          <span>AREA, DIA, AVG and VOL are calculated output values and are not input fields.</span>
+        )}
+      </div>
+
+      {/* Checkboxes Grid */}
+      <div
+        className={`geometry-dimension-grid ${isMaterial ? "is-material-grid" : "is-calculation-grid"}`}
+      >
         {dimensions.map(({ key, label }) => (
           <label className="master-data-boolean-field" key={key}>
             <input
@@ -185,53 +265,73 @@ function GeometryFormFields({ values, setField, fieldErrors }) {
           </label>
         ))}
       </div>
+
+      {/* Formula Fields Grid */}
       {isMaterial ? (
-        <div className="geometry-formula-grid">
-          <FormulaField
-            label="AREA Formula"
-            field="material_area_formula"
-            value={String(values.material_area_formula ?? "")}
-            placeholder="Example: A * B"
-            help="Use A, B, C, D, E1, E2, F1, F2, G1 and G2."
-            setField={setField}
-            fieldErrors={fieldErrors}
-          />
-          <FormulaField
-            label="DIA Formula"
-            field="dia"
-            value={String(values.dia ?? "")}
-            placeholder="Example: (A + B) / 2"
-            help="Use available dimensions and AREA. Trigonometric functions use degrees."
-            setField={setField}
-            fieldErrors={fieldErrors}
-          />
-          <FormulaField
-            label="AVG Formula"
-            field="avg"
-            value={String(values.avg ?? "")}
-            placeholder="Enter AVG formula"
-            help="Use available dimensions and calculated values."
-            setField={setField}
-            fieldErrors={fieldErrors}
-          />
-          <FormulaField
-            label="VOL Formula"
-            field="vol"
-            value={String(values.vol ?? "")}
-            placeholder="Enter VOL formula"
-            help="Use available dimensions, AREA, DIA and AVG."
-            setField={setField}
-            fieldErrors={fieldErrors}
-          />
-        </div>
+        <>
+          <div className="geometry-formula-grid is-four-col">
+            <FormulaField
+              label="AREA Formula"
+              field="material_area_formula"
+              value={String(values.material_area_formula ?? "")}
+              placeholder="Example: A * B"
+              help="Use A,B,C,D,E1,E2,F1,F2,G1,G2."
+              tokens={materialAreaTokens}
+              setField={setField}
+              fieldErrors={fieldErrors}
+            />
+            <FormulaField
+              label="DIA Formula"
+              field="dia"
+              value={String(values.dia ?? "")}
+              placeholder="Example: (A + B) / 2"
+              help="Use A,B,C,D,E1,E2,F1,F2,G1,G2,AREA."
+              tokens={materialDiaTokens}
+              setField={setField}
+              fieldErrors={fieldErrors}
+            />
+            <FormulaField
+              label="AVG Formula"
+              field="avg"
+              value={String(values.avg ?? "")}
+              placeholder="Enter AVG formula"
+              help="Use A,B,C,D,E1,E2,F1,F2,G1,G2,AREA,DIA."
+              tokens={materialAvgTokens}
+              setField={setField}
+              fieldErrors={fieldErrors}
+            />
+            <FormulaField
+              label="VOL Formula"
+              field="vol"
+              value={String(values.vol ?? "")}
+              placeholder="Enter VOL formula"
+              help="Use A,B,C,D,E1,E2,F1,F2,G1,G2,AREA,DIA,AVG."
+              tokens={materialVolTokens}
+              setField={setField}
+              fieldErrors={fieldErrors}
+            />
+          </div>
+
+          {/* Calculated Output Preview Row */}
+          <div className="geometry-calculated-grid">
+            {["AREA", "DIA", "AVG", "VOL"].map((output) => (
+              <div className="project-form-field" key={output}>
+                <span>{output}</span>
+                <input type="text" value="Calculated" readOnly disabled />
+              </div>
+            ))}
+          </div>
+        </>
       ) : (
-        <div className="geometry-formula-grid">
+        <div className="geometry-formula-grid is-two-col">
           <FormulaField
             label="Area Formula"
             field="calculation_area_formula"
             value={String(values.calculation_area_formula ?? "")}
             placeholder="Example: LENGTH * WIDTH_HEIGHT"
-            help="Use LENGTH and WIDTH_HEIGHT. Trigonometric functions use degrees."
+            help="Use LENGTH, WIDTH_HEIGHT, THICKNESS. PI/SIN/COS/TAN use degrees."
+            tokens={calcAreaTokens}
+            tokenHint="Click a variable or function to insert it at the cursor position."
             setField={setField}
             fieldErrors={fieldErrors}
           />
@@ -240,7 +340,9 @@ function GeometryFormFields({ values, setField, fieldErrors }) {
             field="calculation_volume_formula"
             value={String(values.calculation_volume_formula ?? "")}
             placeholder="Example: AREA * THICKNESS"
-            help="Use LENGTH, WIDTH_HEIGHT, THICKNESS and AREA."
+            help="AREA is the calculated Area. PI/SIN/COS/TAN use degrees."
+            tokens={calcVolTokens}
+            tokenHint="Click a variable or function to insert it at the cursor position."
             setField={setField}
             fieldErrors={fieldErrors}
           />
@@ -395,28 +497,28 @@ export function Geometry() {
       description: formValues.description.trim(),
       ...(isMaterial
         ? {
-          a: Boolean(formValues.a),
-          b: Boolean(formValues.b),
-          c: Boolean(formValues.c),
-          d: Boolean(formValues.d),
-          e1: Boolean(formValues.e1),
-          e2: Boolean(formValues.e2),
-          f1: Boolean(formValues.f1),
-          f2: Boolean(formValues.f2),
-          g1: Boolean(formValues.g1),
-          g2: Boolean(formValues.g2),
-          material_area_formula: formValues.material_area_formula.trim(),
-          dia: formValues.dia.trim(),
-          avg: formValues.avg.trim(),
-          vol: formValues.vol.trim(),
-        }
+            a: Boolean(formValues.a),
+            b: Boolean(formValues.b),
+            c: Boolean(formValues.c),
+            d: Boolean(formValues.d),
+            e1: Boolean(formValues.e1),
+            e2: Boolean(formValues.e2),
+            f1: Boolean(formValues.f1),
+            f2: Boolean(formValues.f2),
+            g1: Boolean(formValues.g1),
+            g2: Boolean(formValues.g2),
+            material_area_formula: formValues.material_area_formula.trim(),
+            dia: formValues.dia.trim(),
+            avg: formValues.avg.trim(),
+            vol: formValues.vol.trim(),
+          }
         : {
-          length: Boolean(formValues.length),
-          width_height: Boolean(formValues.width_height),
-          thickness: Boolean(formValues.thickness),
-          calculation_area_formula: formValues.calculation_area_formula.trim(),
-          calculation_volume_formula: formValues.calculation_volume_formula.trim(),
-        }),
+            length: Boolean(formValues.length),
+            width_height: Boolean(formValues.width_height),
+            thickness: Boolean(formValues.thickness),
+            calculation_area_formula: formValues.calculation_area_formula.trim(),
+            calculation_volume_formula: formValues.calculation_volume_formula.trim(),
+          }),
     };
 
     try {
