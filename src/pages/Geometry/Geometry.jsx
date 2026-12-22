@@ -66,8 +66,8 @@ const fieldLabels = {
   length: "Length (m)",
   width_height: "Width / Height (m)",
   thickness: "Thickness (m)",
-  calculation_area_formula: "Area formula",
-  calculation_volume_formula: "Volume formula",
+  area: "Area formula",
+  volume: "Volume formula",
   a: "A",
   b: "B",
   c: "C",
@@ -117,8 +117,8 @@ function normalizeGeometry(raw) {
     length: Boolean(raw.length),
     width_height: Boolean(raw.width_height),
     thickness: Boolean(raw.thickness),
-    calculation_area_formula: String(raw.calculation_area_formula ?? ""),
-    calculation_volume_formula: String(raw.calculation_volume_formula ?? ""),
+    calculation_area_formula: String(raw.calculation_area_formula ?? raw.area ?? ""),
+    calculation_volume_formula: String(raw.calculation_volume_formula ?? raw.volume ?? ""),
     a: Boolean(raw.a),
     b: Boolean(raw.b),
     c: Boolean(raw.c),
@@ -129,7 +129,7 @@ function normalizeGeometry(raw) {
     f2: Boolean(raw.f2),
     g1: Boolean(raw.g1),
     g2: Boolean(raw.g2),
-    material_area_formula: String(raw.material_area_formula ?? ""),
+    material_area_formula: String(raw.material_area_formula ?? raw.area ?? ""),
     dia: String(raw.dia ?? ""),
     avg: String(raw.avg ?? ""),
     vol: String(raw.vol ?? ""),
@@ -495,30 +495,29 @@ export function Geometry() {
       used_for: formValues.used_for,
       status: formValues.status,
       description: formValues.description.trim(),
-      ...(isMaterial
-        ? {
-            a: Boolean(formValues.a),
-            b: Boolean(formValues.b),
-            c: Boolean(formValues.c),
-            d: Boolean(formValues.d),
-            e1: Boolean(formValues.e1),
-            e2: Boolean(formValues.e2),
-            f1: Boolean(formValues.f1),
-            f2: Boolean(formValues.f2),
-            g1: Boolean(formValues.g1),
-            g2: Boolean(formValues.g2),
-            material_area_formula: formValues.material_area_formula.trim(),
-            dia: formValues.dia.trim(),
-            avg: formValues.avg.trim(),
-            vol: formValues.vol.trim(),
-          }
-        : {
-            length: Boolean(formValues.length),
-            width_height: Boolean(formValues.width_height),
-            thickness: Boolean(formValues.thickness),
-            calculation_area_formula: formValues.calculation_area_formula.trim(),
-            calculation_volume_formula: formValues.calculation_volume_formula.trim(),
-          }),
+      length: Boolean(formValues.length),
+      width_height: Boolean(formValues.width_height),
+      thickness: Boolean(formValues.thickness),
+      area: (isMaterial
+        ? formValues.material_area_formula
+        : formValues.calculation_area_formula
+      ).trim(),
+      volume: (isMaterial
+        ? formValues.vol
+        : formValues.calculation_volume_formula
+      ).trim(),
+      a: Boolean(formValues.a),
+      b: Boolean(formValues.b),
+      c: Boolean(formValues.c),
+      d: Boolean(formValues.d),
+      e1: Boolean(formValues.e1),
+      e2: Boolean(formValues.e2),
+      f1: Boolean(formValues.f1),
+      f2: Boolean(formValues.f2),
+      g1: Boolean(formValues.g1),
+      g2: Boolean(formValues.g2),
+      dia: isMaterial ? formValues.dia.trim() : "",
+      avg: isMaterial ? formValues.avg.trim() : "",
     };
 
     try {
