@@ -3,6 +3,7 @@ import { API_BASE_URL, apiPaths } from "../services/apiservice.js";
 const authSessionKey = "session";
 const accessTokenKey = "access_token";
 const refreshTokenKey = "refresh_token";
+const apiKeyKey = "api-key";
 let refreshRequest = null;
 
 export function hasAuthSession() {
@@ -24,6 +25,11 @@ export function subscribeToAuthSession(listener) {
 export function startAuthSession(tokens) {
   sessionStorage.setItem(accessTokenKey, tokens.access);
   sessionStorage.setItem(refreshTokenKey, tokens.refresh);
+
+  if (tokens["api-key"]) {
+    sessionStorage.setItem(apiKeyKey, tokens["api-key"]); // <-- Add this
+  }
+
   sessionStorage.setItem(authSessionKey, "active");
   window.dispatchEvent(new Event("calcflow-auth-session-change"));
 }
@@ -134,4 +140,9 @@ export async function authenticatedFetch(input, init = {}) {
 
   headers.set("Authorization", `Bearer ${nextAccessToken}`);
   return fetch(input, { ...init, headers });
+}
+
+// src/lib/auth.js
+export function getApiKey() {
+  return sessionStorage.getItem(apiKeyKey)?.trim() || null;
 }

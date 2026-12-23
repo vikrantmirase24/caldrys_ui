@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import { API_BASE_URL, apiPaths } from "../services/apiservice.js";
-import { clearAuthSession, getAccessToken, getRefreshToken } from "../lib/auth.js";
+import { clearAuthSession, getAccessToken, getApiKey, getRefreshToken } from "../lib/auth.js";
 import { Icon } from "./Icon.jsx";
 import { StatusMessage } from "./StatusMessage.jsx";
 
@@ -64,6 +64,7 @@ export function DashboardNavBar() {
     try {
       const accessToken = getAccessToken();
       const refreshToken = getRefreshToken()?.trim();
+      const apiKey = getApiKey()?.trim(); // API key fetch karo
 
       if (!refreshToken) {
         clearAuthSession();
@@ -76,8 +77,11 @@ export function DashboardNavBar() {
         headers: {
           "Content-Type": "application/json",
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          ...(apiKey ? { "api-key": apiKey } : {}), // Agar backend header me le raha hai
         },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        body: JSON.stringify({
+          refresh_token: refreshToken,
+        }),
       });
 
       if (!response.ok) {

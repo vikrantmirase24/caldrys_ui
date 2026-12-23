@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link , useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import {
   hasAuthSession,
@@ -230,6 +230,12 @@ export default function Login() {
             ? responseObject.refresh_token.trim()
             : "";
 
+      // API Key <-- Add this
+      const apiKey =
+        typeof responseObject?.["api-key"] === "string"
+          ? responseObject["api-key"].trim()
+          : "";
+
       if (!accessToken || !refreshToken) {
         setError(
           "Login succeeded, but the server did not return valid access and refresh tokens."
@@ -240,6 +246,7 @@ export default function Login() {
       startAuthSession({
         access: accessToken,
         refresh: refreshToken,
+        "api-key": apiKey,
       });
 
       navigate("/dashboard", { replace: true });
