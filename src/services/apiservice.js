@@ -23,6 +23,8 @@ export const apiPaths = {
   NextSectionCode: "/api/next-section-code/",
   EquipmentSections: "/api/equipment-sections/",
   Geometries: "/api/geometries/",
+  GeometriesMaterialsName: "/api/geometries-materials-name/",
   AnchorBricks: "/api/anchor-bricks/",
   MaterialAccessories: "/api/material-accessories/",
+  EvaluateCalculation: "/api/calculations/evaluate/",
 };

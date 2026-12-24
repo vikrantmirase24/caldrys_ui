@@ -5,7 +5,6 @@ import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
 import { StatusBadge } from "../../components/StatusBadge.jsx";
-import { FieldError, FieldErrorSummary } from "../../components/FieldErrorSummary.jsx";
 import { ToastNotification } from "../../components/ToastNotification.jsx";
 import { TableToolbar } from "../../components/TableToolbar.jsx";
 import { TablePagination } from "../../components/TablePagination.jsx";
@@ -16,118 +15,45 @@ import { parseApiError } from "../../lib/apiError.js";
 import { downloadCsv } from "../../lib/csv.js";
 import {
   authenticatedFetch,
-  getAccessToken,
+  getAuthHeaders,
   hasAuthSession,
   subscribeToAuthSession,
 } from "../../lib/auth.js";
+import { CategoryAdd } from "./CategoryAdd.jsx";
+import { CategoryEdit } from "./CategoryEdit.jsx";
+import { normalizeCategory, parseCategoryList } from "./categoryUtils.js";
 import "../../styles/workspace.css";
-
-const initialFormValues = {
-  category_code: "",
-  category_name: "",
-  description: "",
-  status: "Active",
-};
-
-const categoryFields = [
-  { key: "category_code", label: "Category code", kind: "text", required: true, placeholder: "e.g. 01" },
-  { key: "category_name", label: "Category name", kind: "text", required: true, placeholder: "e.g. Refractory Material" },
-  { key: "description", label: "Description", kind: "textarea", required: false, placeholder: "Describe this category" },
-  { key: "status", label: "Status", kind: "select", required: true, options: ["Active", "Inactive"] },
-];
-
-function isObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function extractNextCategoryCode(data) {
-  if (typeof data === "string") return data.trim();
-  if (!isObject(data)) return "";
-
-  const rawCode =
-    data.next_category_code ??
-    data.next_material_category_code ??
-    data.category_code ??
-    data.next_code ??
-    data.code ??
-    data.data?.next_category_code ??
-    data.data?.next_material_category_code ??
-    data.data?.category_code ??
-    data.data?.next_code ??
-    data.data?.code ??
-    "";
-
-  return typeof rawCode === "string" || typeof rawCode === "number"
-    ? String(rawCode).trim()
-    : "";
-}
-
-function normalizeCategory(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const id = raw.id ?? raw.pk ?? raw.category_id;
-  if (id === undefined || id === null) return null;
-  return {
-    id: String(id),
-    category_code: String(raw.category_code ?? ""),
-    category_name: String(raw.category_name ?? ""),
-    description: String(raw.description ?? ""),
-    status: raw.status === "Inactive" || raw.is_active === false ? "Inactive" : "Active",
-  };
-}
-
-function parseCategoryList(data) {
-  const list = Array.isArray(data)
-    ? data
-    : Array.isArray(data?.results)
-      ? data.results
-      : Array.isArray(data?.categories)
-        ? data.categories
-        : Array.isArray(data?.items)
-          ? data.items
-          : Array.isArray(data?.records)
-            ? data.records
-            : Array.isArray(data?.data)
-              ? data.data
-              : null;
-
-  if (!list) return { records: [], error: "Invalid category list format received from server." };
-  return { records: list.map(normalizeCategory).filter(Boolean), error: "" };
-}
 
 export function Category() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const location = useLocation();
 
   const [authorized, setAuthorized] = useState(false);
   const [records, setRecords] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
-
-  const [formValues, setFormValues] = useState(initialFormValues);
-  const [isLoadingNextCode, setIsLoadingNextCode] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [formPathname, setFormPathname] = useState(pathname);
   const [toast, setToast] = useState({ type: "success", message: "" });
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [editingRecordId, setEditingRecordId] = useState(null);
+
+  const [formModal, setFormModal] = useState({
+    isOpen: false,
+    mode: "add",
+    categoryId: null,
+  });
 
   const [viewRecord, setViewRecord] = useState(null);
   const [isViewingRecord, setIsViewingRecord] = useState(false);
   const [deleteRecordTarget, setDeleteRecordTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  if (formPathname !== pathname) {
-    setFormPathname(pathname);
-    setFormValues(initialFormValues);
-    setFormError("");
-    setFieldErrors({});
-    setEditingRecordId(null);
-    setToast({ type: "success", message: "" });
-  }
+  // Show toast if redirected from standalone Add/Edit route
+  useEffect(() => {
+    if (location.state?.toast) {
+      setToast(location.state.toast);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, location.pathname, navigate]);
 
-  // Common Search & Pagination Hook
   const getSearchValues = useCallback(
     (record) => [
       record.category_code,
@@ -149,43 +75,13 @@ export function Category() {
     visibleRecords,
   } = useTableData(records, getSearchValues, 50);
 
-  // Fetch Next Material Category Code from API
-  const fetchNextCategoryCode = useCallback(async () => {
-    setIsLoadingNextCode(true);
-    try {
-      const accessToken = getAccessToken();
-      const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.NextMaterialCategoryCode || "/api/next-material-category-code/"}`,
-        {
-          method: "GET",
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-          cache: "no-store",
-        }
-      );
-
-      if (!response.ok) return "";
-
-      const data = await response.json();
-      const nextCode = extractNextCategoryCode(data);
-      if (nextCode) {
-        setFormValues((current) => ({ ...current, category_code: nextCode }));
-      }
-      return nextCode;
-    } catch {
-      return "";
-    } finally {
-      setIsLoadingNextCode(false);
-    }
-  }, []);
-
   const loadRecords = useCallback(async () => {
     setIsLoading(true);
     setLoadError("");
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(`${API_BASE_URL}${apiPaths.MaterialCategories}`, {
         method: "GET",
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+        headers: getAuthHeaders(),
         cache: "no-store",
       });
 
@@ -235,92 +131,9 @@ export function Category() {
     if (!hasAuthSession()) return;
     const timer = window.setTimeout(() => {
       void loadRecords();
-      void fetchNextCategoryCode();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadRecords, fetchNextCategoryCode]);
-
-  function resetForm() {
-    setFormValues(initialFormValues);
-    setFormError("");
-    setFieldErrors({});
-    setEditingRecordId(null);
-    void fetchNextCategoryCode();
-  }
-
-  function setField(key, value) {
-    setFormValues((current) => ({ ...current, [key]: value }));
-    setFieldErrors((current) => {
-      if (!(key in current)) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setFormError("");
-    setFieldErrors({});
-    setActionError("");
-    setIsSubmitting(true);
-
-    const payload = {
-      category_code: formValues.category_code.trim(),
-      category_name: formValues.category_name.trim(),
-      description: formValues.description.trim(),
-      status: formValues.status,
-    };
-
-    try {
-      const accessToken = getAccessToken();
-      const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.MaterialCategories}${editingRecordId ? `${encodeURIComponent(editingRecordId)}/` : ""}`,
-        {
-          method: editingRecordId ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!response.ok) {
-        const apiError = parseApiError(await response.text());
-        setFieldErrors(apiError.fieldErrors);
-        setFormError(
-          apiError.message || `Unable to ${editingRecordId ? "update" : "create"} category (${response.status}).`
-        );
-        return;
-      }
-
-      const wasEditing = Boolean(editingRecordId);
-      resetForm();
-      await loadRecords();
-      setToast({
-        type: "success",
-        message: `Category ${wasEditing ? "updated" : "added"} successfully.`,
-      });
-    } catch {
-      setFormError("Unable to connect to the category service. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  function editRecord(record) {
-    setFormValues({
-      category_code: record.category_code,
-      category_name: record.category_name,
-      description: record.description,
-      status: record.status,
-    });
-    setEditingRecordId(record.id);
-    setFormError("");
-    setFieldErrors({});
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, [loadRecords]);
 
   async function viewRecordDetails(record) {
     setActionError("");
@@ -328,12 +141,11 @@ export function Category() {
     setViewRecord(record);
 
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(
         `${API_BASE_URL}${apiPaths.MaterialCategories}${encodeURIComponent(record.id)}/`,
         {
           method: "GET",
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+          headers: getAuthHeaders(),
           cache: "no-store",
         }
       );
@@ -361,12 +173,11 @@ export function Category() {
     setIsDeleting(true);
 
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(
         `${API_BASE_URL}${apiPaths.MaterialCategories}${encodeURIComponent(target.id)}/`,
         {
           method: "DELETE",
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+          headers: getAuthHeaders(),
         }
       );
 
@@ -377,7 +188,6 @@ export function Category() {
       }
 
       setRecords((current) => current.filter((item) => item.id !== target.id));
-      if (editingRecordId === target.id) resetForm();
       setDeleteRecordTarget(null);
       setToast({ type: "success", message: "Category deleted successfully." });
     } catch {
@@ -400,6 +210,10 @@ export function Category() {
     );
   }
 
+  function closeFormModal() {
+    setFormModal({ isOpen: false, mode: "add", categoryId: null });
+  }
+
   if (!authorized) {
     return (
       <main className="auth-loading" aria-live="polite">
@@ -411,7 +225,6 @@ export function Category() {
 
   return (
     <div className="app-shell">
-      {/* Common Right-Side Toast */}
       <ToastNotification
         type={toast.type}
         message={toast.message}
@@ -433,90 +246,13 @@ export function Category() {
             <h1>Material Category</h1>
             <p className="welcome-copy">Manage material categories and their status.</p>
           </div>
-        </section>
-
-        {/* Add / Edit Form */}
-        <section className="records-card project-add-card" aria-labelledby="category-form-title">
-          <div className="section-heading">
-            <div>
-              <h2 id="category-form-title">
-                {editingRecordId ? "Edit category" : "Add category"}
-              </h2>
-              <p>Fields marked with * are required.</p>
-            </div>
-          </div>
-
-          <form className="project-page-form" onSubmit={handleSubmit}>
-            <div className="project-form-grid master-data-form-grid">
-              {categoryFields.map((field) => (
-                <label
-                  className={`project-form-field${field.kind === "textarea" ? " project-form-description" : ""}`}
-                  key={field.key}
-                >
-                  <span>{field.label}{field.required && <strong aria-hidden="true"> *</strong>}</span>
-                  {field.kind === "textarea" ? (
-                    <textarea
-                      rows={3}
-                      required={field.required}
-                      aria-invalid={Boolean(fieldErrors[field.key])}
-                      aria-describedby={fieldErrors[field.key] ? `${field.key}-error` : undefined}
-                      value={formValues[field.key]}
-                      onChange={(event) => setField(field.key, event.target.value)}
-                      placeholder={field.placeholder}
-                    />
-                  ) : field.kind === "select" ? (
-                    <select
-                      required={field.required}
-                      aria-invalid={Boolean(fieldErrors[field.key])}
-                      aria-describedby={fieldErrors[field.key] ? `${field.key}-error` : undefined}
-                      value={formValues[field.key]}
-                      onChange={(event) => setField(field.key, event.target.value)}
-                    >
-                      {field.options.map((option) => (
-                        <option key={option} value={option}>{option}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      autoComplete="off"
-                      required={field.required}
-                      aria-invalid={Boolean(fieldErrors[field.key])}
-                      aria-describedby={fieldErrors[field.key] ? `${field.key}-error` : undefined}
-                      value={formValues[field.key]}
-                      onChange={(event) => setField(field.key, event.target.value)}
-                      placeholder={
-                        field.key === "category_code" && isLoadingNextCode
-                          ? "Loading category code..."
-                          : field.placeholder
-                      }
-                    />
-                  )}
-                  <FieldError field={field.key} errors={fieldErrors} />
-                </label>
-              ))}
-            </div>
-
-            {formError && <StatusMessage type="error" message={formError} />}
-            <FieldErrorSummary
-              errors={fieldErrors}
-              labels={Object.fromEntries(categoryFields.map((field) => [field.key, field.label]))}
-            />
-
-            <div className="project-form-actions">
-              <button
-                className="project-form-cancel"
-                type="button"
-                onClick={resetForm}
-                disabled={isSubmitting}
-              >
-                {editingRecordId ? "Cancel edit" : "Reset"}
-              </button>
-              <button className="force-logout-confirm project-form-submit" type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Saving..." : editingRecordId ? "Save changes" : "Add category"}
-              </button>
-            </div>
-          </form>
+          <button
+            className="force-logout-confirm project-form-submit"
+            type="button"
+            onClick={() => setFormModal({ isOpen: true, mode: "add", categoryId: null })}
+          >
+            + Add category
+          </button>
         </section>
 
         {/* Categories List Card */}
@@ -542,7 +278,6 @@ export function Category() {
             </>
           )}
 
-          {/* Common Search + Export Toolbar */}
           <TableToolbar
             searchValue={query}
             onSearchChange={setQuery}
@@ -581,7 +316,7 @@ export function Category() {
                         <TableRowActions
                           label={record.category_name || record.id}
                           onView={() => void viewRecordDetails(record)}
-                          onEdit={() => editRecord(record)}
+                          onEdit={() => setFormModal({ isOpen: true, mode: "edit", categoryId: record.id })}
                           onDelete={() => {
                             setActionError("");
                             setDeleteRecordTarget(record);
@@ -612,7 +347,6 @@ export function Category() {
             </table>
           </div>
 
-          {/* Common Pagination Footer */}
           <TablePagination
             totalItems={filteredRecords.length}
             pageSize={pageSize}
@@ -623,6 +357,46 @@ export function Category() {
           />
         </section>
       </main>
+
+      {/* Add / Edit Page as Modal */}
+      {formModal.isOpen && (
+        <div
+          className="force-logout-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeFormModal();
+          }}
+        >
+          <div
+            className="force-logout-modal project-form-modal"
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: "680px", width: "92%", maxHeight: "90vh", overflowY: "auto" }}
+          >
+            {formModal.mode === "add" ? (
+              <CategoryAdd
+                isModal
+                onClose={closeFormModal}
+                onSuccess={(message) => {
+                  closeFormModal();
+                  void loadRecords();
+                  setToast({ type: "success", message });
+                }}
+              />
+            ) : (
+              <CategoryEdit
+                isModal
+                categoryId={formModal.categoryId}
+                onClose={closeFormModal}
+                onSuccess={(message) => {
+                  closeFormModal();
+                  void loadRecords();
+                  setToast({ type: "success", message });
+                }}
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* View Details Modal */}
       {viewRecord && (

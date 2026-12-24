@@ -50,6 +50,16 @@ export function getRefreshToken() {
   return refresh || sessionStorage.getItem("refresh")?.trim() || null;
 }
 
+export function getAuthHeaders(extraHeaders = {}) {
+  const accessToken = getAccessToken();
+  const apiKey = getApiKey();
+  return {
+    ...extraHeaders,
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    ...(apiKey ? { "api-key": apiKey } : {}), // Backend agar "api-key" expect karta hai to yahan change karein
+  };
+}
+
 function getTokenResponse(data) {
   let current = data;
   for (let depth = 0; depth < 4; depth += 1) {
@@ -128,6 +138,11 @@ export async function authenticatedFetch(input, init = {}) {
     accessToken = (await refreshAccessToken()) ?? accessToken;
   }
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+
+  const apiKey = getApiKey();
+  if (apiKey && !headers.has("api-key")) {
+    headers.set("api-key", apiKey);
+  }
 
   const response = await fetch(input, { ...init, headers });
   if (response.status !== 401) return response;

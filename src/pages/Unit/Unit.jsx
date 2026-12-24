@@ -5,7 +5,6 @@ import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
 import { StatusBadge } from "../../components/StatusBadge.jsx";
-import { FieldError, FieldErrorSummary } from "../../components/FieldErrorSummary.jsx";
 import { ToastNotification } from "../../components/ToastNotification.jsx";
 import { TableToolbar } from "../../components/TableToolbar.jsx";
 import { TablePagination } from "../../components/TablePagination.jsx";
@@ -16,110 +15,44 @@ import { parseApiError } from "../../lib/apiError.js";
 import { downloadCsv } from "../../lib/csv.js";
 import {
   authenticatedFetch,
-  getAccessToken,
+  getAuthHeaders,
   hasAuthSession,
   subscribeToAuthSession,
 } from "../../lib/auth.js";
+import { UnitAdd } from "./UnitAdd.jsx";
+import { UnitEdit } from "./UnitEdit.jsx";
+import { normalizeUnit, parseUnitList } from "./unitUtils.js";
 import "../../styles/workspace.css";
-
-const initialFormValues = {
-  unit_code: "",
-  unit_name: "",
-  status: "Active",
-};
-
-function isObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function extractList(value, keys) {
-  if (Array.isArray(value)) return value;
-  if (!isObject(value)) return null;
-
-  for (const key of keys) {
-    const nested = value[key];
-    if (Array.isArray(nested)) return nested;
-    if (isObject(nested)) {
-      const nestedList = extractList(nested, keys);
-      if (nestedList) return nestedList;
-    }
-  }
-  return null;
-}
-
-function extractNextUnitCode(data) {
-  if (typeof data === "string") return data.trim();
-  if (!isObject(data)) return "";
-
-  const rawCode =
-    data.next_unit_code ??
-    data.unit_code ??
-    data.next_code ??
-    data.code ??
-    data.data?.next_unit_code ??
-    data.data?.unit_code ??
-    data.data?.next_code ??
-    data.data?.code ??
-    "";
-
-  return typeof rawCode === "string" || typeof rawCode === "number"
-    ? String(rawCode).trim()
-    : "";
-}
-
-function normalizeUnit(raw) {
-  if (!isObject(raw)) return null;
-  const id = raw.id ?? raw.pk ?? raw.unit_id;
-  if (id === undefined || id === null) return null;
-
-  return {
-    id: String(id),
-    unit_code: String(raw.unit_code ?? raw.code ?? ""),
-    unit_name: String(raw.unit_name ?? raw.name ?? ""),
-    status: raw.status === "Inactive" || raw.is_active === false ? "Inactive" : "Active",
-  };
-}
-
-function parseUnitList(data) {
-  const list = extractList(data, ["results", "units", "items", "records", "data"]);
-  if (!list) {
-    return { units: [], error: "Invalid units list format received from server." };
-  }
-  return { units: list.map(normalizeUnit).filter(Boolean), error: "" };
-}
 
 export function Unit() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const location = useLocation();
 
   const [authorized, setAuthorized] = useState(false);
   const [units, setUnits] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [formValues, setFormValues] = useState(initialFormValues);
-  const [isLoadingNextCode, setIsLoadingNextCode] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [formPathname, setFormPathname] = useState(pathname);
   const [toast, setToast] = useState({ type: "success", message: "" });
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [editingUnitId, setEditingUnitId] = useState(null);
+
+  const [formModal, setFormModal] = useState({
+    isOpen: false,
+    mode: "add",
+    unitId: null,
+  });
 
   const [viewUnit, setViewUnit] = useState(null);
   const [actionError, setActionError] = useState("");
   const [deleteUnitTarget, setDeleteUnitTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  if (formPathname !== pathname) {
-    setFormPathname(pathname);
-    setFormValues(initialFormValues);
-    setFormError("");
-    setFieldErrors({});
-    setEditingUnitId(null);
-    setToast({ type: "success", message: "" });
-  }
+  // Show toast if redirected from standalone Add/Edit route
+  useEffect(() => {
+    if (location.state?.toast) {
+      setToast(location.state.toast);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, location.pathname, navigate]);
 
-  // Common Search & Pagination Hook
   const getSearchValues = useCallback(
     (unit) => [unit.unit_code, unit.unit_name, unit.status],
     []
@@ -136,43 +69,13 @@ export function Unit() {
     visibleRecords: visibleUnits,
   } = useTableData(units, getSearchValues, 50);
 
-  // Fetch Next Unit Code from API
-  const fetchNextUnitCode = useCallback(async () => {
-    setIsLoadingNextCode(true);
-    try {
-      const accessToken = getAccessToken();
-      const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.NextUnitCode || "/api/next-unit-code/"}`,
-        {
-          method: "GET",
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-          cache: "no-store",
-        }
-      );
-
-      if (!response.ok) return "";
-
-      const data = await response.json();
-      const nextCode = extractNextUnitCode(data);
-      if (nextCode) {
-        setFormValues((current) => ({ ...current, unit_code: nextCode }));
-      }
-      return nextCode;
-    } catch {
-      return "";
-    } finally {
-      setIsLoadingNextCode(false);
-    }
-  }, []);
-
   const loadUnits = useCallback(async () => {
     setIsLoading(true);
     setLoadError("");
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(`${API_BASE_URL}${apiPaths.Units}`, {
         method: "GET",
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+        headers: getAuthHeaders(),
         cache: "no-store",
       });
 
@@ -218,70 +121,28 @@ export function Unit() {
     }
     const timer = window.setTimeout(() => {
       void loadUnits();
-      void fetchNextUnitCode();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadUnits, fetchNextUnitCode, navigate]);
-
-  function resetForm() {
-    setFormValues(initialFormValues);
-    setFormError("");
-    setFieldErrors({});
-    setEditingUnitId(null);
-    void fetchNextUnitCode();
-  }
-
-  function setUnitField(name, value) {
-    setFormValues((current) => ({ ...current, [name]: value }));
-    setFieldErrors((current) => {
-      if (!(name in current)) return current;
-      const next = { ...current };
-      delete next[name];
-      return next;
-    });
-  }
-
-  function setUnitStatus(value) {
-    setFormValues((current) => ({
-      ...current,
-      status: value === "Inactive" ? "Inactive" : "Active",
-    }));
-    setFieldErrors((current) => {
-      if (!("status" in current)) return current;
-      const next = { ...current };
-      delete next.status;
-      return next;
-    });
-  }
-
-  function editUnit(unit) {
-    setFormValues({
-      unit_code: unit.unit_code,
-      unit_name: unit.unit_name,
-      status: unit.status,
-    });
-    setEditingUnitId(unit.id);
-    setFormError("");
-    setFieldErrors({});
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, [loadUnits, navigate]);
 
   async function viewUnitDetails(unit) {
     setActionError("");
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(
         `${API_BASE_URL}${apiPaths.Units}${encodeURIComponent(unit.id)}/`,
         {
           method: "GET",
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+          headers: getAuthHeaders(),
           cache: "no-store",
         }
       );
 
       if (!response.ok) {
         const apiErr = parseApiError(await response.text());
-        setToast({ type: "error", message: apiErr.message || `Unable to load unit details (${response.status}).` });
+        setToast({
+          type: "error",
+          message: apiErr.message || `Unable to load unit details (${response.status}).`,
+        });
         return;
       }
 
@@ -304,12 +165,11 @@ export function Unit() {
     setIsDeleting(true);
 
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(
         `${API_BASE_URL}${apiPaths.Units}${encodeURIComponent(unit.id)}/`,
         {
           method: "DELETE",
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+          headers: getAuthHeaders(),
         }
       );
 
@@ -320,7 +180,6 @@ export function Unit() {
       }
 
       setUnits((current) => current.filter((record) => record.id !== unit.id));
-      if (editingUnitId === unit.id) resetForm();
       setDeleteUnitTarget(null);
       setToast({ type: "success", message: "Unit deleted successfully." });
     } catch {
@@ -330,61 +189,16 @@ export function Unit() {
     }
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setFormError("");
-    setFieldErrors({});
-    setIsSubmitting(true);
-
-    const unitPayload = {
-      unit_code: formValues.unit_code.trim(),
-      unit_name: formValues.unit_name.trim(),
-      status: formValues.status,
-    };
-
-    try {
-      const accessToken = getAccessToken();
-      const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.Units}${editingUnitId ? `${encodeURIComponent(editingUnitId)}/` : ""}`,
-        {
-          method: editingUnitId ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          },
-          body: JSON.stringify(unitPayload),
-        }
-      );
-
-      if (!response.ok) {
-        const apiError = parseApiError(await response.text());
-        setFieldErrors(apiError.fieldErrors);
-        setFormError(
-          apiError.message || `Unable to ${editingUnitId ? "update" : "create"} unit (${response.status}).`
-        );
-        return;
-      }
-
-      const wasEditing = Boolean(editingUnitId);
-      resetForm();
-      await loadUnits();
-      setToast({
-        type: "success",
-        message: wasEditing ? "Unit updated successfully." : "Unit added successfully.",
-      });
-    } catch {
-      setFormError("Unable to connect to the units service. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
   function exportUnits() {
     downloadCsv(
       "calderys-units.csv",
       ["Unit code", "Unit name", "Status"],
       filteredUnits.map((unit) => [unit.unit_code, unit.unit_name, unit.status])
     );
+  }
+
+  function closeFormModal() {
+    setFormModal({ isOpen: false, mode: "add", unitId: null });
   }
 
   if (!authorized) {
@@ -419,89 +233,13 @@ export function Unit() {
             <h1>Unit</h1>
             <p className="welcome-copy">Manage measurement units and their status.</p>
           </div>
-        </section>
-
-        {/* Add / Edit Unit Form */}
-        <section className="records-card project-add-card" aria-labelledby="unit-details-heading">
-          <div className="section-heading">
-            <div>
-              <h2 id="unit-details-heading">{editingUnitId ? "Edit unit" : "Add unit"}</h2>
-              <p>All fields are required.</p>
-            </div>
-          </div>
-
-          <form className="project-page-form" onSubmit={handleSubmit}>
-            <div className="project-form-grid unit-form-grid">
-              <label className="project-form-field">
-                <span>Unit code<strong aria-hidden="true"> *</strong></span>
-                <input
-                  autoComplete="off"
-                  maxLength={30}
-                  required
-                  aria-invalid={Boolean(fieldErrors.unit_code)}
-                  aria-describedby={fieldErrors.unit_code ? "unit_code-error" : undefined}
-                  value={formValues.unit_code}
-                  onChange={(event) => setUnitField("unit_code", event.target.value)}
-                  placeholder={isLoadingNextCode ? "Loading unit code..." : "e.g. Meter"}
-                />
-                <FieldError field="unit_code" errors={fieldErrors} />
-              </label>
-
-              <label className="project-form-field">
-                <span>Unit name<strong aria-hidden="true"> *</strong></span>
-                <input
-                  autoComplete="off"
-                  maxLength={160}
-                  required
-                  aria-invalid={Boolean(fieldErrors.unit_name)}
-                  aria-describedby={fieldErrors.unit_name ? "unit_name-error" : undefined}
-                  value={formValues.unit_name}
-                  onChange={(event) => setUnitField("unit_name", event.target.value)}
-                  placeholder="e.g. meters"
-                />
-                <FieldError field="unit_name" errors={fieldErrors} />
-              </label>
-
-              <label className="project-form-field">
-                <span>Status<strong aria-hidden="true"> *</strong></span>
-                <select
-                  required
-                  aria-invalid={Boolean(fieldErrors.status)}
-                  aria-describedby={fieldErrors.status ? "status-error" : undefined}
-                  value={formValues.status}
-                  onChange={(event) => setUnitStatus(event.target.value)}
-                >
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
-                </select>
-                <FieldError field="status" errors={fieldErrors} />
-              </label>
-            </div>
-
-            {formError && <StatusMessage type="error" message={formError} />}
-            <FieldErrorSummary
-              errors={fieldErrors}
-              labels={{ unit_code: "Unit code", unit_name: "Unit name", status: "Status" }}
-            />
-
-            <div className="project-form-actions">
-              <button
-                className="project-form-cancel"
-                type="button"
-                onClick={resetForm}
-                disabled={isSubmitting}
-              >
-                {editingUnitId ? "Cancel edit" : "Reset"}
-              </button>
-              <button
-                className="force-logout-confirm project-form-submit"
-                type="submit"
-                disabled={isSubmitting || isLoading}
-              >
-                {isSubmitting ? (editingUnitId ? "Saving..." : "Adding unit...") : editingUnitId ? "Save changes" : "Add unit"}
-              </button>
-            </div>
-          </form>
+          <button
+            className="force-logout-confirm project-form-submit"
+            type="button"
+            onClick={() => setFormModal({ isOpen: true, mode: "add", unitId: null })}
+          >
+            + Add unit
+          </button>
         </section>
 
         {/* Units Table Card */}
@@ -563,7 +301,7 @@ export function Unit() {
                         <TableRowActions
                           label={unit.unit_code}
                           onView={() => void viewUnitDetails(unit)}
-                          onEdit={() => editUnit(unit)}
+                          onEdit={() => setFormModal({ isOpen: true, mode: "edit", unitId: unit.id })}
                           onDelete={() => {
                             setActionError("");
                             setDeleteUnitTarget(unit);
@@ -605,6 +343,46 @@ export function Unit() {
           />
         </section>
       </main>
+
+      {/* Add / Edit Page as Modal */}
+      {formModal.isOpen && (
+        <div
+          className="force-logout-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeFormModal();
+          }}
+        >
+          <div
+            className="force-logout-modal project-form-modal"
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: "680px", width: "92%", maxHeight: "90vh", overflowY: "auto" }}
+          >
+            {formModal.mode === "add" ? (
+              <UnitAdd
+                isModal
+                onClose={closeFormModal}
+                onSuccess={(message) => {
+                  closeFormModal();
+                  void loadUnits();
+                  setToast({ type: "success", message });
+                }}
+              />
+            ) : (
+              <UnitEdit
+                isModal
+                unitId={formModal.unitId}
+                onClose={closeFormModal}
+                onSuccess={(message) => {
+                  closeFormModal();
+                  void loadUnits();
+                  setToast({ type: "success", message });
+                }}
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* View Details Modal */}
       {viewUnit && (

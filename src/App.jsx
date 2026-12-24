@@ -4,11 +4,23 @@ import { VerifyOtp } from "./pages/VerifyOtp/VerifyOtp.jsx";
 import { Dashboard } from "./pages/Dashboard/Dashboard.jsx";
 import { ChangePassword } from "./pages/ChangePassword/ChangePassword.jsx";
 import { Project } from "./pages/Project/Project.jsx";
+import ProjectAdd from "./pages/Project/ProjectAdd.jsx";
+import ProjectEdit from "./pages/Project/ProjectEdit.jsx";
 import { Unit } from "./pages/Unit/Unit.jsx";
+import UnitAdd from "./pages/Unit/UnitAdd.jsx";
+import UnitEdit from "./pages/Unit/UnitEdit.jsx";
 import { Category } from "./pages/Category/Category.jsx";
+import CategoryAdd from "./pages/Category/CategoryAdd.jsx";
+import CategoryEdit from "./pages/Category/CategoryEdit.jsx";
 import { AnchorBrick } from "./pages/AnchorBrick/AnchorBrick.jsx";
+import AnchorBrickAdd from "./pages/AnchorBrick/AnchorBrickAdd.jsx";
+import AnchorBrickEdit from "./pages/AnchorBrick/AnchorBrickEdit.jsx";
 import { Equipment } from "./pages/Equipment/Equipment.jsx";
+import EquipmentAdd from "./pages/Equipment/EquipmentAdd.jsx";
+import EquipmentEdit from "./pages/Equipment/EquipmentEdit.jsx";
 import { Geometry } from "./pages/Geometry/Geometry.jsx";
+import GeometryAdd from "./pages/Geometry/GeometryAdd.jsx";
+import GeometryEdit from "./pages/Geometry/GeometryEdit.jsx";
 import { MaterialMaster } from "./pages/MaterialMaster/MaterialMaster.jsx";
 import { hasAuthSession } from "./lib/auth.js";
 import { ForgotPassword } from "./pages/ForgotPassword/ForgotPassword.jsx";
@@ -44,15 +56,10 @@ export default function App() {
 
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
-      
-      <Route
-        path="/Project/View"
-        element={
-          <ProtectedRoute>
-            <Project />
-          </ProtectedRoute>
-        }
-      />
+
+      <Route path="/Project/View" element={<ProtectedRoute><Project /></ProtectedRoute>} />
+      <Route path="/Project/Add" element={<ProjectAdd />} />
+      <Route path="/Project/Edit/:id" element={<ProjectEdit />} />
       <Route
         path="/Unit/View"
         element={
@@ -61,6 +68,8 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/Unit/Add" element={<UnitAdd />} />
+      <Route path="/Unit/Edit/:id" element={<UnitEdit />} />
       <Route
         path="/Category/View"
         element={
@@ -69,6 +78,8 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/Category/Add" element={<CategoryAdd />} />
+      <Route path="/Category/Edit/:id" element={<CategoryEdit />} />
       <Route
         path="/AnchorBrick/View"
         element={
@@ -77,6 +88,8 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/AnchorBrick/Add" element={<AnchorBrickAdd />} />
+<Route path="/AnchorBrick/Edit/:id" element={<AnchorBrickEdit />} />
       <Route
         path="/Equipment/View"
         element={
@@ -85,6 +98,8 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/Equipment/Add" element={<EquipmentAdd />} />
+      <Route path="/Equipment/Edit/:id" element={<EquipmentEdit />} />
       <Route
         path="/Geometry/View"
         element={
@@ -93,6 +108,8 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/Geometry/Add" element={<GeometryAdd />} />
+<Route path="/Geometry/Edit/:id" element={<GeometryEdit />} />
       <Route
         path="/Material/View"
         element={

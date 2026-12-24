@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ProjectAdd } from "./ProjectAdd.jsx";
+import { ProjectEdit } from "./ProjectEdit.jsx";
 import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
 import { StatusBadge } from "../../components/StatusBadge.jsx";
-import { FieldError, FieldErrorSummary } from "../../components/FieldErrorSummary.jsx";
 import { ToastNotification } from "../../components/ToastNotification.jsx";
 import { TableToolbar } from "../../components/TableToolbar.jsx";
 import { TablePagination } from "../../components/TablePagination.jsx";
@@ -16,113 +17,41 @@ import { parseApiError } from "../../lib/apiError.js";
 import { downloadCsv } from "../../lib/csv.js";
 import {
   authenticatedFetch,
-  getAccessToken,
+  getAuthHeaders,
   hasAuthSession,
   subscribeToAuthSession,
 } from "../../lib/auth.js";
+import { normalizeProject, parseProjectList } from "./projectUtils.js";
 import "../../styles/workspace.css";
-
-const CONTROLLED_BY_SUFFIX = "/BOM/02";
-
-function formatControlledBy(projectCode) {
-  const code = String(projectCode ?? "").trim();
-  return code ? `${code}${CONTROLLED_BY_SUFFIX}` : "";
-}
-
-function extractNextProjectCode(data) {
-  if (typeof data === "string") return data.trim();
-  if (!data || typeof data !== "object") return "";
-  const candidate =
-    data.project_code ??
-    data.next_project_code ??
-    data.code ??
-    data.data?.project_code ??
-    data.data?.next_project_code ??
-    data.data?.code ??
-    (typeof data.data === "string" ? data.data : "");
-  return candidate !== undefined && candidate !== null ? String(candidate).trim() : "";
-}
-
-const initialFormValues = {
-  project_code: "",
-  project_name: "",
-  customer: "",
-  end_user: "",
-  controlled_by: "",
-  description: "",
-  location: "",
-  status: "Active",
-};
-
-const projectFields = [
-  { name: "project_code", label: "Project code", placeholder: "e.g. 001", required: true },
-  { name: "project_name", label: "Project name", placeholder: "e.g. Enter project name", required: true },
-  { name: "customer", label: "Customer", placeholder: "e.g. Enter customer name", required: true },
-  { name: "end_user", label: "End user", placeholder: "e.g. Enter end user name", required: true },
-  { name: "controlled_by", label: "Controlled by", placeholder: "e.g. 014/BOM/02", required: false },
-  { name: "location", label: "Location", placeholder: "e.g. Enter location", required: true },
-];
-
-function normalizeProject(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const id = raw.id ?? raw.project_id ?? raw.uuid;
-  if (id === undefined || id === null) return null;
-  return {
-    id: String(id),
-    project_code: String(raw.project_code ?? ""),
-    project_name: String(raw.project_name ?? ""),
-    customer: String(raw.customer ?? ""),
-    end_user: String(raw.end_user ?? ""),
-    controlled_by: String(raw.controlled_by ?? ""),
-    description: String(raw.description ?? ""),
-    location: String(raw.location ?? ""),
-    status: raw.status === "Inactive" || raw.is_active === false ? "Inactive" : "Active",
-  };
-}
-
-function parseProjectList(data) {
-  const list = Array.isArray(data)
-    ? data
-    : Array.isArray(data?.results)
-      ? data.results
-      : Array.isArray(data?.data)
-        ? data.data
-        : null;
-
-  if (!list) return { projects: [], error: "Invalid project list format received from server." };
-  return { projects: list.map(normalizeProject).filter(Boolean), error: "" };
-}
 
 export function Project() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const location = useLocation();
 
   const [authorized, setAuthorized] = useState(false);
   const [projects, setProjects] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [storageError, setStorageError] = useState("");
-  const [formValues, setFormValues] = useState(initialFormValues);
-  const [formError, setFormError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [formPathname, setFormPathname] = useState(pathname);
   const [toast, setToast] = useState({ type: "success", message: "" });
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [editingProjectId, setEditingProjectId] = useState(null);
   const [viewProject, setViewProject] = useState(null);
   const [deleteProjectTarget, setDeleteProjectTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionError, setActionError] = useState("");
 
-  if (formPathname !== pathname) {
-    setFormPathname(pathname);
-    setFormValues(initialFormValues);
-    setFormError("");
-    setFieldErrors({});
-    setEditingProjectId(null);
-    setToast({ type: "success", message: "" });
-  }
+  const [formModal, setFormModal] = useState({
+  isOpen: false,
+  mode: "add", // "add" | "edit"
+  projectId: null,
+});
 
-  // Common Search & Pagination Hook
+  // Show toast if redirected from Add / Edit page
+  useEffect(() => {
+    if (location.state?.toast) {
+      setToast(location.state.toast);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, location.pathname, navigate]);
+
   const getSearchValues = useCallback(
     (p) => [
       p.project_code,
@@ -148,46 +77,13 @@ export function Project() {
     visibleRecords: visibleProjects,
   } = useTableData(projects, getSearchValues, 50);
 
-  const loadNextProjectCode = useCallback(async () => {
-    try {
-      const accessToken = getAccessToken();
-      const response = await authenticatedFetch(`${API_BASE_URL}${apiPaths.NextProjectCode}`, {
-        method: "GET",
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-        cache: "no-store",
-      });
-      if (!response.ok) return "";
-
-      const responseBody = await response.text();
-      let responseData = responseBody;
-      try {
-        responseData = JSON.parse(responseBody);
-      } catch {
-        // Plain-text response
-      }
-
-      const nextCode = extractNextProjectCode(responseData);
-      if (nextCode) {
-        setFormValues((current) => ({
-          ...current,
-          project_code: nextCode,
-          controlled_by: formatControlledBy(nextCode),
-        }));
-      }
-      return nextCode;
-    } catch {
-      return "";
-    }
-  }, []);
-
   const loadProjects = useCallback(async () => {
     setIsLoading(true);
     setStorageError("");
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(`${API_BASE_URL}${apiPaths.Projects}`, {
         method: "GET",
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+        headers: getAuthHeaders(),
         cache: "no-store",
       });
       if (!response.ok) {
@@ -234,123 +130,18 @@ export function Project() {
     if (!hasAuthSession()) return;
     const timer = window.setTimeout(() => {
       void loadProjects();
-      void loadNextProjectCode();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadProjects, loadNextProjectCode]);
-
-  function resetForm({ fetchNextCode = true } = {}) {
-    setFormValues(initialFormValues);
-    setFormError("");
-    setFieldErrors({});
-    setEditingProjectId(null);
-    if (fetchNextCode) {
-      void loadNextProjectCode();
-    }
-  }
-
-  function updateField(name, value) {
-    setFormValues((current) => {
-      const next = { ...current, [name]: value };
-      if (name === "project_code") {
-        // Keep /BOM/02 constant and update only the leading project code
-        next.controlled_by = formatControlledBy(value);
-      }
-      return next;
-    });
-    setFieldErrors((current) => {
-      if (!(name in current) && !(name === "project_code" && "controlled_by" in current)) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[name];
-      if (name === "project_code") delete next.controlled_by;
-      return next;
-    });
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setFormError("");
-    setFieldErrors({});
-    setActionError("");
-    setIsSubmitting(true);
-
-    const trimmedProjectCode = formValues.project_code.trim();
-    const projectPayload = {
-      project_code: trimmedProjectCode,
-      project_name: formValues.project_name.trim(),
-      customer: formValues.customer.trim(),
-      end_user: formValues.end_user.trim(),
-      controlled_by: formatControlledBy(trimmedProjectCode),
-      description: formValues.description.trim(),
-      location: formValues.location.trim(),
-      status: formValues.status,
-    };
-
-    try {
-      const accessToken = getAccessToken();
-      const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.Projects}${editingProjectId ? `${encodeURIComponent(editingProjectId)}/` : ""}`,
-        {
-          method: editingProjectId ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          },
-          body: JSON.stringify(projectPayload),
-        }
-      );
-
-      if (!response.ok) {
-        const apiError = parseApiError(await response.text());
-        setFieldErrors(apiError.fieldErrors);
-        setFormError(
-          apiError.message || `Unable to ${editingProjectId ? "update" : "create"} project (${response.status}).`
-        );
-        return;
-      }
-
-      const wasEditing = Boolean(editingProjectId);
-      resetForm({ fetchNextCode: true });
-      await loadProjects();
-      setToast({
-        type: "success",
-        message: `Project ${wasEditing ? "updated" : "added"} successfully.`,
-      });
-    } catch {
-      setFormError("Unable to connect to the project service. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  function editProject(project) {
-    setFormValues({
-      project_code: project.project_code,
-      project_name: project.project_name,
-      customer: project.customer,
-      end_user: project.end_user,
-      controlled_by: project.controlled_by || formatControlledBy(project.project_code),
-      description: project.description,
-      location: project.location,
-      status: project.status,
-    });
-    setEditingProjectId(project.id);
-    setFormError("");
-    setFieldErrors({});
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, [loadProjects]);
 
   async function viewProjectDetails(project) {
     setActionError("");
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(
         `${API_BASE_URL}${apiPaths.Projects}${encodeURIComponent(project.id)}/`,
         {
           method: "GET",
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+          headers: getAuthHeaders(),
           cache: "no-store",
         }
       );
@@ -374,12 +165,11 @@ export function Project() {
     setActionError("");
     setIsDeleting(true);
     try {
-      const accessToken = getAccessToken();
       const response = await authenticatedFetch(
         `${API_BASE_URL}${apiPaths.Projects}${encodeURIComponent(target.id)}/`,
         {
           method: "DELETE",
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+          headers: getAuthHeaders(),
         }
       );
       if (!response.ok) {
@@ -389,7 +179,6 @@ export function Project() {
       }
 
       setProjects((current) => current.filter((project) => project.id !== target.id));
-      if (editingProjectId === target.id) resetForm({ fetchNextCode: true });
       setDeleteProjectTarget(null);
       setToast({ type: "success", message: "Project deleted successfully." });
     } catch {
@@ -427,7 +216,6 @@ export function Project() {
 
   return (
     <div className="app-shell">
-      {/* Common Right-Side Toast */}
       <ToastNotification
         type={toast.type}
         message={toast.message}
@@ -449,93 +237,13 @@ export function Project() {
             <h1>Projects</h1>
             <p className="welcome-copy">View project names and their site locations.</p>
           </div>
-        </section>
-
-        {/* Add / Edit Form */}
-        <section className="records-card project-add-card" aria-labelledby="project-details-heading">
-          <div className="section-heading">
-            <div>
-              <h2 id="project-details-heading">
-                {editingProjectId ? "Edit project" : "Add project"}
-              </h2>
-              <p>Fields marked with * are required.</p>
-            </div>
-          </div>
-
-          <form className="project-page-form" onSubmit={handleSubmit}>
-            <div className="project-form-grid">
-              {projectFields.map((field) => (
-                <label className="project-form-field" key={field.name}>
-                  <span>{field.label}{field.required && <strong aria-hidden="true"> *</strong>}</span>
-                  <input
-                    autoComplete="off"
-                    maxLength={field.name === "project_code" ? 30 : 160}
-                    required={field.required}
-                    readOnly={field.name === "controlled_by"}
-                    aria-invalid={Boolean(fieldErrors[field.name])}
-                    aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined}
-                    value={formValues[field.name]}
-                    onChange={(event) => updateField(field.name, event.target.value)}
-                    placeholder={field.placeholder}
-                  />
-                  <FieldError field={field.name} errors={fieldErrors} />
-                </label>
-              ))}
-
-              <label className="project-form-field project-form-description">
-                <span>Description</span>
-                <textarea
-                  maxLength={1000}
-                  rows={4}
-                  aria-invalid={Boolean(fieldErrors.description)}
-                  aria-describedby={fieldErrors.description ? "description-error" : undefined}
-                  value={formValues.description}
-                  onChange={(event) => updateField("description", event.target.value)}
-                  placeholder="Describe the project scope or material planning needs"
-                />
-                <FieldError field="description" errors={fieldErrors} />
-              </label>
-
-              <label className="project-form-field">
-                <span>Status<strong aria-hidden="true"> *</strong></span>
-                <select
-                  required
-                  aria-invalid={Boolean(fieldErrors.status)}
-                  aria-describedby={fieldErrors.status ? "status-error" : undefined}
-                  value={formValues.status}
-                  onChange={(event) => updateField("status", event.target.value)}
-                >
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
-                </select>
-                <FieldError field="status" errors={fieldErrors} />
-              </label>
-            </div>
-
-            {formError && <StatusMessage type="error" message={formError} />}
-            <FieldErrorSummary
-              errors={fieldErrors}
-              labels={Object.fromEntries([
-                ...projectFields.map((field) => [field.name, field.label]),
-                ["description", "Description"],
-                ["status", "Status"],
-              ])}
-            />
-
-            <div className="project-form-actions">
-              <button
-                className="project-form-cancel"
-                type="button"
-                onClick={() => resetForm({ fetchNextCode: true })}
-                disabled={isSubmitting}
-              >
-                {editingProjectId ? "Cancel edit" : "Reset"}
-              </button>
-              <button className="force-logout-confirm project-form-submit" type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Saving..." : editingProjectId ? "Save changes" : "Add project"}
-              </button>
-            </div>
-          </form>
+          <button
+            className="force-logout-confirm project-form-submit"
+            type="button"
+            onClick={() => setFormModal({ isOpen: true, mode: "add", projectId: null })}
+          >
+            + Add project
+          </button>
         </section>
 
         {/* Projects List Card */}
@@ -561,7 +269,6 @@ export function Project() {
             </>
           )}
 
-          {/* Common Search + Export Toolbar */}
           <TableToolbar
             searchValue={query}
             onSearchChange={setQuery}
@@ -604,7 +311,7 @@ export function Project() {
                         <TableRowActions
                           label={project.project_code || project.project_name}
                           onView={() => void viewProjectDetails(project)}
-                          onEdit={() => editProject(project)}
+                          onEdit={() => setFormModal({ isOpen: true, mode: "edit", projectId: project.id })}
                           onDelete={() => {
                             setActionError("");
                             setDeleteProjectTarget(project);
@@ -635,7 +342,6 @@ export function Project() {
             </table>
           </div>
 
-          {/* Common Pagination Footer */}
           <TablePagination
             totalItems={filteredProjects.length}
             pageSize={pageSize}
@@ -682,6 +388,48 @@ export function Project() {
           </section>
         </div>
       )}
+
+{/* Add / Edit Page as Modal */}
+{formModal.isOpen && (
+  <div
+    className="force-logout-overlay"
+    onMouseDown={(event) => {
+      if (event.target === event.currentTarget) {
+        setFormModal({ isOpen: false, mode: "add", projectId: null });
+      }
+    }}
+  >
+    <div
+      className="force-logout-modal project-form-modal"
+      role="dialog"
+      aria-modal="true"
+      style={{ maxWidth: "780px", width: "92%", maxHeight: "90vh", overflowY: "auto" }}
+    >
+      {formModal.mode === "add" ? (
+        <ProjectAdd
+          isModal
+          onClose={() => setFormModal({ isOpen: false, mode: "add", projectId: null })}
+          onSuccess={(message) => {
+            setFormModal({ isOpen: false, mode: "add", projectId: null });
+            void loadProjects();
+            setToast({ type: "success", message });
+          }}
+        />
+      ) : (
+        <ProjectEdit
+          isModal
+          projectId={formModal.projectId}
+          onClose={() => setFormModal({ isOpen: false, mode: "add", projectId: null })}
+          onSuccess={(message) => {
+            setFormModal({ isOpen: false, mode: "add", projectId: null });
+            void loadProjects();
+            setToast({ type: "success", message });
+          }}
+        />
+      )}
+    </div>
+  </div>
+)}
 
       {/* Common Delete Confirmation Modal */}
       <ConfirmDeleteModal
