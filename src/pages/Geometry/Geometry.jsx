@@ -301,8 +301,8 @@ export function Geometry() {
                 <tr>
                   <th scope="col">Geometry name</th>
                   <th scope="col">Used for</th>
-                  <th scope="col">Status</th>
                   <th scope="col">Description</th>
+                  <th scope="col">Status</th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
@@ -312,8 +312,8 @@ export function Geometry() {
                     <tr key={record.id}>
                       <td className="project-name-cell">{record.geometry_name || "—"}</td>
                       <td>{record.used_for || "—"}</td>
-                      <td><StatusBadge status={record.status} /></td>
                       <td>{record.description || "—"}</td>
+                      <td><StatusBadge status={record.status} /></td>
                       <td>
                         <TableRowActions
                           label={record.geometry_name || record.id}
@@ -427,8 +427,8 @@ export function Geometry() {
               <div><dt>ID</dt><dd>{viewRecord.id}</dd></div>
               <div><dt>Geometry name</dt><dd>{viewRecord.geometry_name || "—"}</dd></div>
               <div><dt>Used for</dt><dd>{viewRecord.used_for || "—"}</dd></div>
-              <div><dt>Status</dt><dd><StatusBadge status={viewRecord.status} /></dd></div>
               <div><dt>Description</dt><dd>{viewRecord.description || "—"}</dd></div>
+              <div><dt>Status</dt><dd><StatusBadge status={viewRecord.status} /></dd></div>
 
               {viewRecord.used_for === "Material" ? (
                 <>
