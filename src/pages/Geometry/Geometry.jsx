@@ -441,7 +441,7 @@ export function Geometry() {
                   <div><dt>Area formula</dt><dd>{viewRecord.material_area_formula || "—"}</dd></div>
                   <div><dt>DIA formula</dt><dd>{viewRecord.dia || "—"}</dd></div>
                   <div><dt>AVG formula</dt><dd>{viewRecord.avg || "—"}</dd></div>
-                  <div><dt>VOL formula</dt><dd>{viewRecord.volume || "—"}</dd></div>
+                  <div><dt>VOL formula</dt><dd>{viewRecord.vol || "—"}</dd></div>
                 </>
               ) : (
                 <>

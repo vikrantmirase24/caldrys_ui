@@ -111,7 +111,7 @@ export function normalizeGeometry(raw) {
     material_area_formula: String(raw.material_area_formula ?? raw.area ?? ""),
     dia: String(raw.dia ?? ""),
     avg: String(raw.avg ?? ""),
-    vol: String(raw.vol ?? ""),
+    vol: String(raw.volume ?? ""),
   };
 }
 
