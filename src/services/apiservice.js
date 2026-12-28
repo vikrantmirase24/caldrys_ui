@@ -27,4 +27,6 @@ export const apiPaths = {
   AnchorBricks: "/api/anchor-bricks/",
   MaterialAccessories: "/api/material-accessories/",
   EvaluateCalculation: "/api/calculations/evaluate/",
+  TwoBrickCalculations: "/api/two-brick-calculation/",
+  TwoBrickCalculate: "/api/two-brick-calculation/calculate/",
 };

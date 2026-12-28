@@ -36,6 +36,7 @@ const initialCalcResults = {
     avg: "",
     area: "",
     vol: "",
+    dia: "",
 };
 
 function extractCalcValue(source, keys) {
@@ -47,6 +48,12 @@ function extractCalcValue(source, keys) {
         }
     }
     return "";
+}
+
+const DECIMAL_REQUIRED_REGEX = /^\d+\.\d{1,3}$/;
+
+function isValidMmDecimal(value) {
+    return DECIMAL_REQUIRED_REGEX.test(String(value ?? "").trim());
 }
 
 export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
@@ -231,6 +238,10 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
                 setCalcError(`Please enter value for ${label} before calculating.`);
                 return;
             }
+            if (!isValidMmDecimal(rawVal)) {
+                setCalcError(`${label} must be a decimal value with 1 to 3 digits after decimal (e.g. 230.000).`);
+                return;
+            }
             const numVal = Number(rawVal);
             if (Number.isNaN(numVal)) {
                 setCalcError(`Please enter a valid number for ${label}.`);
@@ -272,6 +283,7 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
                 avg: extractCalcValue(resultObj, ["avg", "AVG"]),
                 area: extractCalcValue(resultObj, ["area", "AREA"]),
                 vol: extractCalcValue(resultObj, ["vol", "VOL", "volume", "VOLUME"]),
+                dia: extractCalcValue(resultObj, ["dia", "DIA"]),
             });
         } catch {
             setCalcError("Unable to connect to the calculation service. Please try again.");
@@ -292,6 +304,36 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
         event.preventDefault();
         setFormError("");
         setFieldErrors({});
+        const activeDims = selectedGeometryDetail
+            ? DIMENSION_KEYS.filter(({ key }) => Boolean(selectedGeometryDetail[key]))
+            : [];
+
+        const dimErrors = {};
+        for (const { key, label } of activeDims) {
+            const rawVal = String(formValues[key] ?? "").trim();
+            if (!isValidMmDecimal(rawVal)) {
+                dimErrors[key] = `${label} must include a decimal value (e.g. 230.000).`;
+            }
+        }
+
+        if (Object.keys(dimErrors).length > 0) {
+            setFieldErrors(dimErrors);
+            setFormError("Please enter valid decimal values (1 to 3 decimal places) for all mm dimensions.");
+            return;
+        }
+        const filledCalcCount = [
+            calcResults.avg,
+            calcResults.area,
+            calcResults.vol,
+            calcResults.dia,
+        ].filter((val) => String(val ?? "").trim() !== "").length;
+
+        if (filledCalcCount < 2) {
+            setFormError(
+                "Please calculate first. At least 2 values among AVG, AREA, VOL, and DIA are required before saving."
+            );
+            return;
+        }
         setIsSubmitting(true);
 
         const payload = {
@@ -516,12 +558,12 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
                                 </button>
                             </div>
 
-                            {/* Calculated Output Fields: AVG, AREA, VOL */}
+                            {/* Calculated Output Fields: AVG, AREA, VOL, DIA */}
                             <div
                                 style={{
                                     gridColumn: "1 / -1",
                                     display: "grid",
-                                    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                                    gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
                                     gap: "16px",
                                 }}
                             >
@@ -553,6 +595,17 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
                                         type="text"
                                         style={{ width: "100%", backgroundColor: "#f8fafc" }}
                                         value={calcResults.vol}
+                                        readOnly
+                                        placeholder="—"
+                                    />
+                                </label>
+
+                                <label className="project-form-field" style={{ width: "100%" }}>
+                                    <span>DIA</span>
+                                    <input
+                                        type="text"
+                                        style={{ width: "100%", backgroundColor: "#f8fafc" }}
+                                        value={calcResults.dia}
                                         readOnly
                                         placeholder="—"
                                     />
