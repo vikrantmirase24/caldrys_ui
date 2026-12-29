@@ -29,4 +29,6 @@ export const apiPaths = {
   EvaluateCalculation: "/api/calculations/evaluate/",
   TwoBrickCalculations: "/api/two-brick-calculation/",
   TwoBrickCalculate: "/api/two-brick-calculation/calculate/",
+  EquipmentsAll: "/api/equipments/all/",
+  EquipmentSectionsList: "/api/equipment-sections-list/",
 };

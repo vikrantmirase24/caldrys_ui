@@ -5,6 +5,7 @@ import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
 import { FieldError, FieldErrorSummary } from "../../components/FieldErrorSummary.jsx";
+import { SearchableSelect } from "../../components/SearchableSelect.jsx";
 import { parseApiError } from "../../lib/apiError.js";
 import {
   authenticatedFetch,
@@ -19,6 +20,13 @@ import {
 } from "./twoBrickUtils.js";
 import "../../styles/workspace.css";
 
+const BRICK_HEIGHT_SOURCE_OPTIONS = [
+  { value: "a", label: "a" },
+  { value: "b", label: "b" },
+  { value: "c", label: "c" },
+  { value: "d", label: "d" },
+];
+
 export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
   const navigate = useNavigate();
 
@@ -28,9 +36,11 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
   const [fieldErrors, setFieldErrors] = useState({});
 
   const [projectOptions, setProjectOptions] = useState([]);
+  const [equipmentOptions, setEquipmentOptions] = useState([]);
   const [sectionOptions, setSectionOptions] = useState([]);
   const [brickOptions, setBrickOptions] = useState([]);
   const [isLoadingOptions, setIsLoadingOptions] = useState(true);
+  const [isLoadingSections, setIsLoadingSections] = useState(false);
 
   const [isCalculating, setIsCalculating] = useState(false);
   const [calcResult, setCalcResult] = useState(null);
@@ -57,13 +67,18 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
     async function loadDropdowns() {
       setIsLoadingOptions(true);
       try {
-        const [projRes, brickRes] = await Promise.all([
-          authenticatedFetch(`${API_BASE_URL}${apiPaths.Projects || "/api/projects/"}`, {
+        const [projRes, equipRes, brickRes] = await Promise.all([
+          authenticatedFetch(`${API_BASE_URL}${apiPaths.Projects}`, {
             method: "GET",
             headers: getAuthHeaders(),
             cache: "no-store",
           }),
-          authenticatedFetch(`${API_BASE_URL}${apiPaths.AnchorBricks || "/api/anchor-bricks/"}`, {
+          authenticatedFetch(`${API_BASE_URL}${apiPaths.EquipmentsAll}`, {
+            method: "GET",
+            headers: getAuthHeaders(),
+            cache: "no-store",
+          }),
+          authenticatedFetch(`${API_BASE_URL}${apiPaths.AnchorBricks}`, {
             method: "GET",
             headers: getAuthHeaders(),
             cache: "no-store",
@@ -72,14 +87,27 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
 
         if (projRes.ok && isCurrent) {
           const projData = await projRes.json();
-          setProjectOptions(parseSelectOptions(projData, ["id", "pk", "project_id"], ["project_name", "name"]));
+          setProjectOptions(
+            parseSelectOptions(projData, ["id", "pk", "project_id"], ["project_name", "name"])
+          );
+        }
+        if (equipRes.ok && isCurrent) {
+          const equipData = await equipRes.json();
+          setEquipmentOptions(
+            parseSelectOptions(
+              equipData,
+              ["id", "pk", "equipment_id"],
+              ["equipment_name", "name", "title"]
+            )
+          );
         }
         if (brickRes.ok && isCurrent) {
           const brickData = await brickRes.json();
-          setBrickOptions(parseSelectOptions(brickData, ["id", "pk", "anchor_brick_id"], ["name", "brick_name"]));
+          setBrickOptions(
+            parseSelectOptions(brickData, ["id", "pk", "anchor_brick_id"], ["name", "brick_name"])
+          );
         }
       } catch {
-        // Ignore dropdown fetch error; user can retry or see empty state
       } finally {
         if (isCurrent) setIsLoadingOptions(false);
       }
@@ -101,27 +129,41 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
     });
   }
 
-  async function handleProjectChange(projectId) {
-    setField("project_id", projectId);
+  async function handleEquipmentChange(equipmentId) {
+    setField("equipment_id", equipmentId);
     setField("section_id", "");
     setSectionOptions([]);
-    if (!projectId) return;
 
+    if (!equipmentId) return;
+
+    setIsLoadingSections(true);
     try {
       const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.Sections || "/api/sections/"}?project=${encodeURIComponent(projectId)}`,
+        `${API_BASE_URL}${apiPaths.EquipmentSectionsList}${encodeURIComponent(equipmentId)}/`,
         {
           method: "GET",
           headers: getAuthHeaders(),
           cache: "no-store",
         }
       );
-      if (response.ok) {
-        const data = await response.json();
-        setSectionOptions(parseSelectOptions(data, ["id", "pk", "section_id"], ["section_name", "name"]));
+
+      if (!response.ok) {
+        setSectionOptions([]);
+        return;
       }
+
+      const data = await response.json();
+      setSectionOptions(
+        parseSelectOptions(
+          data,
+          ["id", "pk", "section_id"],
+          ["section_name", "name", "title"]
+        )
+      );
     } catch {
       setSectionOptions([]);
+    } finally {
+      setIsLoadingSections(false);
     }
   }
 
@@ -131,14 +173,21 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
     setFieldErrors({});
     setCalcResult(null);
 
-    if (!formValues.project_id || !formValues.section_id || !formValues.brick_1_id || !formValues.brick_2_id) {
-      setFormError("Please select Project, Section, Brick 1, and Brick 2.");
+    if (
+      !formValues.project_id ||
+      !formValues.equipment_id ||
+      !formValues.section_id ||
+      !formValues.brick_1_id ||
+      !formValues.brick_2_id
+    ) {
+      setFormError("Please select Project, Equipment, Section, Brick 1, and Brick 2.");
       return;
     }
 
     setIsCalculating(true);
     const payload = {
       project_id: Number(formValues.project_id),
+      equipment_id: Number(formValues.equipment_id),
       section_id: Number(formValues.section_id),
       brick_1_id: Number(formValues.brick_1_id),
       brick_2_id: Number(formValues.brick_2_id),
@@ -153,7 +202,7 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
 
     try {
       const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.TwoBrickCalculate || "/api/two-brick-calculation/calculate/"}`,
+        `${API_BASE_URL}${apiPaths.TwoBrickCalculate}`,
         {
           method: "POST",
           headers: getAuthHeaders({ "Content-Type": "application/json" }),
@@ -203,11 +252,19 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
 
   const formContent = (
     <form className="project-page-form" onSubmit={handleCalculate}>
-      {/* Section 1: Project & Section Selection */}
-      <section className="records-card project-add-card" style={{ marginBottom: "20px" }}>
+      {/* Section 1: Project, Equipment & Section Selection */}
+      <section
+        className="records-card project-add-card"
+        style={{
+          marginBottom: "20px",
+          overflow: "visible",
+          position: "relative",
+          zIndex: 20,
+        }}
+      >
         <div className="section-heading">
           <div>
-            <h2>Project &amp; Section Selection</h2>
+            <h2>Project, Equipment &amp; Section Selection</h2>
             <p>Fields marked with * are required.</p>
           </div>
         </div>
@@ -216,48 +273,70 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
           className="project-form-grid master-data-form-grid"
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
             gap: "16px",
           }}
         >
-          <label className="project-form-field" style={{ width: "100%" }}>
+          <div className="project-form-field" style={{ width: "100%" }}>
             <span>Project<strong aria-hidden="true"> *</strong></span>
-            <select
-              style={{ width: "100%" }}
-              required
-              disabled={isLoadingOptions}
+            <SearchableSelect
+              options={projectOptions}
               value={formValues.project_id}
-              onChange={(event) => void handleProjectChange(event.target.value)}
-            >
-              <option value="">{isLoadingOptions ? "Loading projects..." : "Select Project"}</option>
-              {projectOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-            <FieldError field="project_id" errors={fieldErrors} />
-          </label>
-
-          <label className="project-form-field" style={{ width: "100%" }}>
-            <span>Section<strong aria-hidden="true"> *</strong></span>
-            <select
-              style={{ width: "100%" }}
+              onChange={(val) => setField("project_id", val)}
+              disabled={isLoadingOptions}
               required
-              disabled={!formValues.project_id}
+              placeholder={isLoadingOptions ? "Loading projects..." : "Select Project"}
+              searchPlaceholder="Search project..."
+              ariaInvalid={Boolean(fieldErrors.project_id)}
+              ariaDescribedBy={fieldErrors.project_id ? "project_id-error" : undefined}
+            />
+            <FieldError field="project_id" errors={fieldErrors} />
+          </div>
+
+          <div className="project-form-field" style={{ width: "100%" }}>
+            <span>Equipment<strong aria-hidden="true"> *</strong></span>
+            <SearchableSelect
+              options={equipmentOptions}
+              value={formValues.equipment_id}
+              onChange={(val) => void handleEquipmentChange(val)}
+              disabled={isLoadingOptions}
+              required
+              placeholder={isLoadingOptions ? "Loading equipments..." : "Select Equipment"}
+              searchPlaceholder="Search equipment..."
+              ariaInvalid={Boolean(fieldErrors.equipment_id)}
+              ariaDescribedBy={fieldErrors.equipment_id ? "equipment_id-error" : undefined}
+            />
+            <FieldError field="equipment_id" errors={fieldErrors} />
+          </div>
+
+          <div className="project-form-field" style={{ width: "100%" }}>
+            <span>Section<strong aria-hidden="true"> *</strong></span>
+            <SearchableSelect
+              options={sectionOptions}
               value={formValues.section_id}
-              onChange={(event) => setField("section_id", event.target.value)}
-            >
-              <option value="">Select Section</option>
-              {sectionOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
+              onChange={(val) => setField("section_id", val)}
+              disabled={!formValues.equipment_id || isLoadingSections}
+              isLoading={isLoadingSections}
+              required
+              placeholder={isLoadingSections ? "Loading sections..." : "Select Section"}
+              searchPlaceholder="Search section..."
+              ariaInvalid={Boolean(fieldErrors.section_id)}
+              ariaDescribedBy={fieldErrors.section_id ? "section_id-error" : undefined}
+            />
             <FieldError field="section_id" errors={fieldErrors} />
-          </label>
+          </div>
         </div>
       </section>
 
       {/* Section 2: Brick & Calculation Inputs */}
-      <section className="records-card project-add-card">
+      <section
+        className="records-card project-add-card"
+        style={{
+          overflow: "visible",
+          position: "relative",
+          zIndex: 10,
+        }}
+      >
         <div className="section-heading">
           <div>
             <h2>Brick &amp; Calculation Inputs</h2>
@@ -274,39 +353,37 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
             marginBottom: "16px",
           }}
         >
-          <label className="project-form-field" style={{ width: "100%" }}>
+          <div className="project-form-field" style={{ width: "100%" }}>
             <span>Brick 1<strong aria-hidden="true"> *</strong></span>
-            <select
-              style={{ width: "100%" }}
-              required
-              disabled={isLoadingOptions}
+            <SearchableSelect
+              options={brickOptions}
               value={formValues.brick_1_id}
-              onChange={(event) => setField("brick_1_id", event.target.value)}
-            >
-              <option value="">{isLoadingOptions ? "Loading bricks..." : "Select Brick 1"}</option>
-              {brickOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-            <FieldError field="brick_1_id" errors={fieldErrors} />
-          </label>
-
-          <label className="project-form-field" style={{ width: "100%" }}>
-            <span>Brick 2<strong aria-hidden="true"> *</strong></span>
-            <select
-              style={{ width: "100%" }}
-              required
+              onChange={(val) => setField("brick_1_id", val)}
               disabled={isLoadingOptions}
+              required
+              placeholder={isLoadingOptions ? "Loading bricks..." : "Select Brick 1"}
+              searchPlaceholder="Search brick 1..."
+              ariaInvalid={Boolean(fieldErrors.brick_1_id)}
+              ariaDescribedBy={fieldErrors.brick_1_id ? "brick_1_id-error" : undefined}
+            />
+            <FieldError field="brick_1_id" errors={fieldErrors} />
+          </div>
+
+          <div className="project-form-field" style={{ width: "100%" }}>
+            <span>Brick 2<strong aria-hidden="true"> *</strong></span>
+            <SearchableSelect
+              options={brickOptions}
               value={formValues.brick_2_id}
-              onChange={(event) => setField("brick_2_id", event.target.value)}
-            >
-              <option value="">{isLoadingOptions ? "Loading bricks..." : "Select Brick 2"}</option>
-              {brickOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
+              onChange={(val) => setField("brick_2_id", val)}
+              disabled={isLoadingOptions}
+              required
+              placeholder={isLoadingOptions ? "Loading bricks..." : "Select Brick 2"}
+              searchPlaceholder="Search brick 2..."
+              ariaInvalid={Boolean(fieldErrors.brick_2_id)}
+              ariaDescribedBy={fieldErrors.brick_2_id ? "brick_2_id-error" : undefined}
+            />
             <FieldError field="brick_2_id" errors={fieldErrors} />
-          </label>
+          </div>
         </div>
 
         {/* 4-column input row: Pi, Total Height (m), Step Dimension (mm), ID (m) */}
@@ -379,19 +456,16 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
             alignItems: "end",
           }}
         >
-          <label className="project-form-field" style={{ width: "100%" }}>
+          <div className="project-form-field" style={{ width: "100%" }}>
             <span>Brick Height Source</span>
-            <select
-              style={{ width: "100%" }}
+            <SearchableSelect
+              options={BRICK_HEIGHT_SOURCE_OPTIONS}
               value={formValues.brick_height_source}
-              onChange={(event) => setField("brick_height_source", event.target.value)}
-            >
-              <option value="a">a</option>
-              <option value="b">b</option>
-              <option value="c">c</option>
-              <option value="d">d</option>
-            </select>
-          </label>
+              onChange={(val) => setField("brick_height_source", val)}
+              placeholder="Select source"
+              searchPlaceholder="Search source..."
+            />
+          </div>
 
           <label className="project-form-field" style={{ width: "100%" }}>
             <span>Automatic Layer Multiplier</span>
@@ -471,7 +545,7 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
           <div>
             <div className="eyebrow"><span className="eyebrow-dot" /> COMBINATION WORKSPACE</div>
             <h1>2 Brick Combination Calculation</h1>
-            <p className="welcome-copy">Select Project, Section and both bricks, then enter the required dimensions.</p>
+            <p className="welcome-copy">Select Project, Equipment, Section and both bricks, then enter the required dimensions.</p>
           </div>
           <button className="project-form-cancel" type="button" onClick={handleCancel}>
             Back to saved calculations

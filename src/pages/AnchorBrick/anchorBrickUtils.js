@@ -104,7 +104,7 @@ export const ANCHOR_BRICK_TYPE = {
   ANCHOR: "Anchor",
 };
 
-export const itemTypeOptions = Object.entries(ANCHOR_BRICK_TYPE).map(([value, label]) => ({
-  value,
+export const itemTypeOptions = Object.values(ANCHOR_BRICK_TYPE).map((label) => ({
+  value: label,
   label,
 }));

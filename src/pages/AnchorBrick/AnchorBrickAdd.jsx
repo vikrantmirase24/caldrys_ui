@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
+import { SearchableSelect } from "../../components/SearchableSelect.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
 import { FieldError, FieldErrorSummary } from "../../components/FieldErrorSummary.jsx";
 import { parseApiError } from "../../lib/apiError.js";
@@ -77,6 +78,7 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
     const [isLoadingGeometries, setIsLoadingGeometries] = useState(true);
     const [geometryLoadError, setGeometryLoadError] = useState("");
     const [geometryReloadVersion, setGeometryReloadVersion] = useState(0);
+    const [geometrySearch, setGeometrySearch] = useState("");
 
     const [selectedGeometryDetail, setSelectedGeometryDetail] = useState(null);
     const [isLoadingGeometryDetail, setIsLoadingGeometryDetail] = useState(false);
@@ -111,10 +113,16 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
         if (!authorized) return;
         let isCurrent = true;
 
-        async function fetchGeometries() {
+        const timer = window.setTimeout(async () => {
+            setIsLoadingGeometries(true);
             try {
+                const trimmedSearch = geometrySearch.trim();
+                const queryString = trimmedSearch
+                    ? `?search=${encodeURIComponent(trimmedSearch)}`
+                    : "";
+
                 const response = await authenticatedFetch(
-                    `${API_BASE_URL}${apiPaths.GeometriesMaterialsName}`,
+                    `${API_BASE_URL}${apiPaths.GeometriesMaterialsName}${queryString}`,
                     {
                         method: "GET",
                         headers: getAuthHeaders(),
@@ -146,7 +154,10 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
                     return;
                 }
 
-                if (isCurrent) setGeometryOptions(result.options);
+                if (isCurrent) {
+                    setGeometryLoadError("");
+                    setGeometryOptions(result.options);
+                }
             } catch {
                 if (isCurrent) {
                     setGeometryLoadError(
@@ -156,13 +167,13 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
             } finally {
                 if (isCurrent) setIsLoadingGeometries(false);
             }
-        }
+        }, 300);
 
-        void fetchGeometries();
         return () => {
             isCurrent = false;
+            window.clearTimeout(timer);
         };
-    }, [authorized, geometryReloadVersion]);
+    }, [authorized, geometryReloadVersion, geometrySearch]);
 
     function setField(key, value) {
         setFormValues((current) => ({ ...current, [key]: value }));
@@ -446,28 +457,22 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
                         <FieldError field="item_type" errors={fieldErrors} />
                     </label>
 
-                    <label className="project-form-field" style={{ width: "100%" }}>
+                    <div className="project-form-field" style={{ width: "100%" }}>
                         <span>Geometry<strong aria-hidden="true"> *</strong></span>
-                        <select
-                            style={{ width: "100%" }}
-                            required
-                            disabled={isLoadingGeometries}
-                            aria-invalid={Boolean(fieldErrors.geometry)}
-                            aria-describedby={fieldErrors.geometry ? "geometry-error" : undefined}
+                        <SearchableSelect
+                            options={geometryOptions}
                             value={formValues.geometry}
-                            onChange={(event) => void handleGeometryChange(event.target.value)}
-                        >
-                            <option value="">
-                                {isLoadingGeometries ? "Loading geometries..." : "Select geometry"}
-                            </option>
-                            {geometryOptions.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                    {option.label}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={(val) => void handleGeometryChange(val)}
+                            onSearchChange={(q) => setGeometrySearch(q)}
+                            isLoading={isLoadingGeometries}
+                            required
+                            placeholder="Select geometry"
+                            searchPlaceholder="Search geometry..."
+                            ariaInvalid={Boolean(fieldErrors.geometry)}
+                            ariaDescribedBy={fieldErrors.geometry ? "geometry-error" : undefined}
+                        />
                         <FieldError field="geometry" errors={fieldErrors} />
-                    </label>
+                    </div>
 
                     <label className="project-form-field" style={{ width: "100%" }}>
                         <span>Status<strong aria-hidden="true"> *</strong></span>

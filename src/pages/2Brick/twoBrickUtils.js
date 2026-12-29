@@ -1,5 +1,6 @@
 export const initialTwoBrickForm = {
   project_id: "",
+  equipment_id: "",
   section_id: "",
   brick_1_id: "",
   brick_2_id: "",
@@ -12,6 +13,7 @@ export const initialTwoBrickForm = {
 
 export const twoBrickFieldLabels = {
   project_id: "Project",
+  equipment_id: "Equipment",
   section_id: "Section",
   brick_1_id: "Brick 1",
   brick_2_id: "Brick 2",

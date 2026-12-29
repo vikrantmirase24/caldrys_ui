@@ -987,3 +987,25 @@
   }
 }
 
+/* =========================================
+   ALWAYS KEEP NAVBAR & DROPDOWN MENUS ON TOP
+========================================= */
+.topbar {
+  position: sticky; /* ya relative agar sticky nahi chahiye */
+  top: 0;
+  z-index: 1000 !important;
+  overflow: visible !important;
+}
+
+.topbar-inner,
+.desktop-nav,
+.nav-menu-wrap,
+.dashboard-nav-menu,
+.profile-menu-wrap {
+  overflow: visible !important;
+}
+
+.dashboard-menu-panel,
+.profile-menu-panel {
+  z-index: 1050 !important;
+}
