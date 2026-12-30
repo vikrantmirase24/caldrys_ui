@@ -25,9 +25,9 @@ const userMenus = [
 ];
 
 const combinationMenus = [
-  { id: "oneBrick", label: "1 Brick", href: "/Combination/1Brick", pathPrefix: "/Combination/1Brick" },
   { id: "twoBrick", label: "2 Brick", href: "/Combination/TwoBrick/View", pathPrefix: "/Combination/TwoBrick" },
   { id: "threeBrick", label: "3 Brick", href: "/Combination/3Brick", pathPrefix: "/Combination/3Brick" },
+  { id: "fourBrick", label: "4 Brick", href: "/Combination/4Brick", pathPrefix: "/Combination/4Brick" },
 ];
 
 const allMenus = [...dashboardMenus, ...userMenus, ...combinationMenus];
