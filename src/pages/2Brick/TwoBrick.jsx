@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
@@ -23,6 +23,7 @@ import "../../styles/workspace.css";
 
 export function TwoBrick() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [authorized, setAuthorized] = useState(false);
   const [records, setRecords] = useState([]);
@@ -30,8 +31,19 @@ export function TwoBrick() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [toast, setToast] = useState({ type: "success", message: "" });
+
+  const [viewRecord, setViewRecord] = useState(null);
+  const [isViewingRecord, setIsViewingRecord] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Redirect ke baad toast show karne ke liye (Add/Edit se)
+  useEffect(() => {
+    if (location.state?.toast) {
+      setToast(location.state.toast);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, location.pathname, navigate]);
 
   const getSearchValues = useCallback(
     (rec) => [rec.calculation_id, rec.project, rec.total_layers, rec.saved_date],
@@ -54,7 +66,7 @@ export function TwoBrick() {
     setLoadError("");
     try {
       const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.TwoBrickCalculations}`,
+        `${API_BASE_URL}${apiPaths.TwoBrickCalculations || "/api/two-bricks/"}`,
         {
           method: "GET",
           headers: getAuthHeaders(),
@@ -99,13 +111,46 @@ export function TwoBrick() {
     return () => window.clearTimeout(timer);
   }, [authorized, loadRecords]);
 
+  async function viewRecordDetails(record) {
+    setActionError("");
+    setIsViewingRecord(true);
+    setViewRecord(record);
+
+    try {
+      const response = await authenticatedFetch(
+        `${API_BASE_URL}${apiPaths.TwoBrickCalculations || "/api/two-bricks/"}${encodeURIComponent(record.id)}/`,
+        {
+          method: "GET",
+          headers: getAuthHeaders(),
+          cache: "no-store",
+        }
+      );
+
+      if (!response.ok) {
+        const apiErr = parseApiError(await response.text());
+        setActionError(apiErr.message || `Unable to load calculation details (${response.status}).`);
+        return;
+      }
+
+      const responseData = await response.json();
+      const detail = responseData?.data ?? responseData;
+      if (detail) {
+        setViewRecord((prev) => ({ ...prev, ...detail }));
+      }
+    } catch {
+      setActionError("Unable to load calculation details. Please try again.");
+    } finally {
+      setIsViewingRecord(false);
+    }
+  }
+
   async function confirmDelete() {
     if (!deleteTarget || isDeleting) return;
     setActionError("");
     setIsDeleting(true);
     try {
       const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.TwoBrickCalculations || "/api/two-brick-calculation/"}${encodeURIComponent(deleteTarget.id)}/`,
+        `${API_BASE_URL}${apiPaths.TwoBrickCalculations || "/api/two-bricks/"}${encodeURIComponent(deleteTarget.id)}/`,
         {
           method: "DELETE",
           headers: getAuthHeaders(),
@@ -208,7 +253,9 @@ export function TwoBrick() {
                       <td>{record.saved_date}</td>
                       <td>
                         <TableRowActions
-                          label={record.calculation_id}
+                          label={record.calculation_id || record.id}
+                          onView={() => void viewRecordDetails(record)}
+                          onEdit={() => navigate(`/Combination/TwoBrick/Edit/${encodeURIComponent(record.id)}`)}
                           onDelete={() => {
                             setActionError("");
                             setDeleteTarget(record);
@@ -238,6 +285,45 @@ export function TwoBrick() {
           />
         </section>
       </main>
+
+      {/* View Details Modal */}
+      {viewRecord && (
+        <div
+          className="force-logout-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setViewRecord(null);
+          }}
+        >
+          <section
+            className="force-logout-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="two-brick-view-title"
+          >
+            <span className="force-logout-eyebrow">CALCULATION DETAILS</span>
+            <h2 id="two-brick-view-title">{viewRecord.calculation_id || "—"}</h2>
+            {isViewingRecord && (
+              <div className="unit-refresh-status" role="status" aria-live="polite">
+                <span className="auth-spinner" />
+                Loading details...
+              </div>
+            )}
+            {actionError && <StatusMessage type="error" message={actionError} />}
+
+            <dl className="unit-details-list">
+              <div><dt>Calculation ID</dt><dd>{viewRecord.calculation_id || "—"}</dd></div>
+              <div><dt>Project</dt><dd>{viewRecord.project_name || viewRecord.project || "—"}</dd></div>
+              <div><dt>Total Layers</dt><dd>{viewRecord.total_layers ?? "—"}</dd></div>
+              <div><dt>Saved Date</dt><dd>{viewRecord.saved_date || "—"}</dd></div>
+            </dl>
+            <div className="force-logout-actions">
+              <button className="force-logout-cancel" type="button" onClick={() => setViewRecord(null)}>
+                Close
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       <ConfirmDeleteModal
         isOpen={Boolean(deleteTarget)}
