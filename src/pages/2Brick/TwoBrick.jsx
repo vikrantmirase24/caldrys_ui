@@ -54,7 +54,7 @@ export function TwoBrick() {
     setLoadError("");
     try {
       const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.TwoBrickCalculations || "/api/two-brick-calculation/"}`,
+        `${API_BASE_URL}${apiPaths.TwoBrickCalculations}`,
         {
           method: "GET",
           headers: getAuthHeaders(),
