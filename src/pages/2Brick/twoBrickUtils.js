@@ -5,9 +5,9 @@ export const initialTwoBrickForm = {
   brick_1_id: "",
   brick_2_id: "",
   pi: "3.141592653589793",
-  total_height: "",
-  step_dimension: "",
-  id_value: "",
+  total_height_mm: "",
+  step_mm: "",
+  base_id_mm: "",
   brick_height_source: "a",
 };
 
@@ -18,9 +18,9 @@ export const twoBrickFieldLabels = {
   brick_1_id: "Brick 1",
   brick_2_id: "Brick 2",
   pi: "Pi",
-  total_height: "Total Height (m)",
-  step_dimension: "Step Dimension (mm)",
-  id_value: "ID (m)",
+  total_height_mm: "Total Height (mm)",
+  step_mm: "Step (mm)",
+  base_id_mm: "Base ID (mm)",
   brick_height_source: "Brick Height Source",
 };
 
@@ -44,15 +44,29 @@ export function extractList(value, keys) {
 }
 
 export function parseSelectOptions(value, idKeys, labelKeys) {
-  const list = extractList(value, ["results", "items", "records", "data", "projects", "sections", "anchor_bricks", "bricks"]);
+  const list = extractList(value, [
+    "results",
+    "items",
+    "records",
+    "data",
+    "projects",
+    "sections",
+    "anchor_bricks",
+    "bricks",
+  ]);
   if (!list) return [];
 
   return list
     .map((item) => {
       if (!isObject(item)) return null;
-      const id = idKeys.map((k) => item[k]).find((v) => v !== undefined && v !== null && v !== "");
+      const id = idKeys
+        .map((k) => item[k])
+        .find((v) => v !== undefined && v !== null && v !== "");
       if (id === undefined) return null;
-      const label = labelKeys.map((k) => item[k]).find((v) => typeof v === "string" && v.trim()) || String(id);
+      const label =
+        labelKeys
+          .map((k) => item[k])
+          .find((v) => typeof v === "string" && v.trim()) || String(id);
       return { value: String(id), label: String(label).trim(), raw: item };
     })
     .filter(Boolean);
@@ -78,9 +92,21 @@ export function normalizeTwoBrickRecord(raw) {
 }
 
 export function parseTwoBrickList(data) {
-  const list = extractList(data, ["results", "calculations", "items", "records", "data"]);
+  const list = extractList(data, [
+    "results",
+    "calculations",
+    "items",
+    "records",
+    "data",
+  ]);
   if (!list) {
-    return { records: [], error: "Invalid saved 2-brick calculations list format." };
+    return {
+      records: [],
+      error: "Invalid saved 2-brick calculations list format.",
+    };
   }
-  return { records: list.map(normalizeTwoBrickRecord).filter(Boolean), error: "" };
+  return {
+    records: list.map(normalizeTwoBrickRecord).filter(Boolean),
+    error: "",
+  };
 }

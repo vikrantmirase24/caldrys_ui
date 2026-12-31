@@ -324,14 +324,14 @@ export function GeometryFormFields({ values, setField, fieldErrors }) {
             />
           </div>
 
-          <div className="geometry-calculated-grid" style={{ gridColumn: "1 / -1" }}>
+          {/* <div className="geometry-calculated-grid" style={{ gridColumn: "1 / -1" }}>
             {["AREA", "DIA", "AVG", "VOL"].map((output) => (
               <div className="project-form-field" key={output}>
                 <span>{output}</span>
                 <input type="text" value="Calculated" readOnly disabled />
               </div>
             ))}
-          </div>
+          </div> */}
         </>
       ) : (
         <div className="geometry-formula-grid is-two-col" style={{ gridColumn: "1 / -1" }}>

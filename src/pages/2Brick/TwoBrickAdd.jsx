@@ -4,7 +4,10 @@ import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
-import { FieldError, FieldErrorSummary } from "../../components/FieldErrorSummary.jsx";
+import {
+  FieldError,
+  FieldErrorSummary,
+} from "../../components/FieldErrorSummary.jsx";
 import { SearchableSelect } from "../../components/SearchableSelect.jsx";
 import { parseApiError } from "../../lib/apiError.js";
 import {
@@ -23,8 +26,6 @@ import "../../styles/workspace.css";
 const BRICK_HEIGHT_SOURCE_OPTIONS = [
   { value: "a", label: "a" },
   { value: "b", label: "b" },
-  { value: "c", label: "c" },
-  { value: "d", label: "d" },
 ];
 
 export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
@@ -45,6 +46,11 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
   const [isCalculating, setIsCalculating] = useState(false);
   const [calcResult, setCalcResult] = useState(null);
   const [layerMultiplier, setLayerMultiplier] = useState("—");
+
+  const [brickHeightSource, setBrickHeightSource] = useState("");
+  const [layerMultipliers, setLayerMultipliers] = useState(null);
+  const [isLoadingMultipliers, setIsLoadingMultipliers] = useState(false);
+  const [multiplierError, setMultiplierError] = useState("");
 
   useEffect(() => {
     if (!isModal) {
@@ -88,7 +94,11 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
         if (projRes.ok && isCurrent) {
           const projData = await projRes.json();
           setProjectOptions(
-            parseSelectOptions(projData, ["id", "pk", "project_id"], ["project_name", "name"])
+            parseSelectOptions(
+              projData,
+              ["id", "pk", "project_id"],
+              ["project_name", "name"]
+            )
           );
         }
         if (equipRes.ok && isCurrent) {
@@ -104,10 +114,15 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
         if (brickRes.ok && isCurrent) {
           const brickData = await brickRes.json();
           setBrickOptions(
-            parseSelectOptions(brickData, ["id", "pk", "anchor_brick_id"], ["name", "brick_name"])
+            parseSelectOptions(
+              brickData,
+              ["id", "pk", "anchor_brick_id"],
+              ["name", "brick_name"]
+            )
           );
         }
       } catch {
+        // Ignore dropdown load errors silently
       } finally {
         if (isCurrent) setIsLoadingOptions(false);
       }
@@ -118,6 +133,103 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
       isCurrent = false;
     };
   }, [authorized]);
+
+  useEffect(() => {
+    if (
+      !authorized ||
+      !formValues.brick_1_id ||
+      !String(formValues.total_height_mm ?? "").trim() ||
+      !brickHeightSource
+    ) {
+      setLayerMultipliers(null);
+      setMultiplierError("");
+      return;
+    }
+
+    let isCurrent = true;
+
+    async function fetchLayerMultipliers() {
+      setIsLoadingMultipliers(true);
+      setMultiplierError("");
+      try {
+        const query = new URLSearchParams({
+          brick_1: String(formValues.brick_1_id),
+          total_height: String(formValues.total_height_mm).trim(),
+          source: brickHeightSource,
+        }).toString();
+
+        const response = await authenticatedFetch(
+          `${API_BASE_URL}${apiPaths.TwoBricksLayerMultiplier || "/api/two-bricks-layer-multiplier/"}?${query}`,
+          {
+            method: "GET",
+            headers: getAuthHeaders(),
+            cache: "no-store",
+          }
+        );
+
+        if (!response.ok) {
+          const apiErr = parseApiError(await response.text());
+          if (isCurrent) {
+            setMultiplierError(
+              apiErr.message || `Unable to load multipliers (${response.status}).`
+            );
+          }
+          return;
+        }
+
+        const responseData = await response.json();
+        const data = responseData?.data ?? responseData;
+        if (isCurrent) {
+          setLayerMultipliers(data);
+        }
+      } catch {
+        if (isCurrent) {
+          setMultiplierError("Unable to connect to the layer multiplier service.");
+        }
+      } finally {
+        if (isCurrent) setIsLoadingMultipliers(false);
+      }
+    }
+
+    void fetchLayerMultipliers();
+    return () => {
+      isCurrent = false;
+    };
+  }, [authorized, formValues.brick_1_id, formValues.total_height_mm, brickHeightSource]);
+
+  function getAutomaticMultiplier(sourceKey, data) {
+    if (!sourceKey || !data) return "";
+
+    const keyLower = sourceKey.toLowerCase();
+    const keyUpper = sourceKey.toUpperCase();
+
+    // Case 1: API array return kare
+    if (Array.isArray(data)) {
+      const match = data.find((item) => {
+        const k = String(item?.source ?? item?.brick_height_source ?? item?.key ?? item?.name ?? "").toLowerCase();
+        return k === keyLower;
+      });
+      if (match) {
+        return String(match.multiplier ?? match.value ?? match.layer_multiplier ?? "");
+      }
+      return "";
+    }
+
+    // Case 2: API direct object return kare (e.g. { a: 10, b: 20 } ya { multiplier_a: 10 })
+    const directVal =
+      data[keyLower] ??
+      data[keyUpper] ??
+      data[`multiplier_${keyLower}`] ??
+      data[`${keyLower}_multiplier`];
+
+    return directVal !== undefined && directVal !== null ? String(directVal) : "";
+  }
+
+  const automaticLayerMultiplier =
+    layerMultipliers?.automatic_layer_multiplier !== undefined &&
+      layerMultipliers?.automatic_layer_multiplier !== null
+      ? String(layerMultipliers.automatic_layer_multiplier)
+      : "";
 
   function setField(key, value) {
     setFormValues((current) => ({ ...current, [key]: value }));
@@ -139,7 +251,9 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
     setIsLoadingSections(true);
     try {
       const response = await authenticatedFetch(
-        `${API_BASE_URL}${apiPaths.EquipmentSectionsList}${encodeURIComponent(equipmentId)}/`,
+        `${API_BASE_URL}${apiPaths.EquipmentSectionsList}${encodeURIComponent(
+          equipmentId
+        )}/`,
         {
           method: "GET",
           headers: getAuthHeaders(),
@@ -180,24 +294,25 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
       !formValues.brick_1_id ||
       !formValues.brick_2_id
     ) {
-      setFormError("Please select Project, Equipment, Section, Brick 1, and Brick 2.");
+      setFormError(
+        "Please select Project, Equipment, Section, Brick 1, and Brick 2."
+      );
       return;
     }
 
     setIsCalculating(true);
     const payload = {
-      project_id: Number(formValues.project_id),
-      equipment_id: Number(formValues.equipment_id),
-      section_id: Number(formValues.section_id),
       brick_1_id: Number(formValues.brick_1_id),
       brick_2_id: Number(formValues.brick_2_id),
       pi: Number(formValues.pi),
-      total_height: Number(formValues.total_height),
-      ...(formValues.step_dimension.trim() !== ""
-        ? { step_dimension: Number(formValues.step_dimension) }
+      total_height_mm: Number(formValues.total_height_mm),
+      ...(formValues.step_mm.trim() !== ""
+        ? { step_mm: Number(formValues.step_mm) }
         : {}),
-      id: Number(formValues.id_value),
-      brick_height_source: formValues.brick_height_source,
+      base_id_mm: Number(formValues.base_id_mm),
+      // handleCalculate ke payload me:
+      brick_height_source: brickHeightSource,
+      layer_multiplier: automaticLayerMultiplier,
     };
 
     try {
@@ -213,21 +328,25 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
       if (!response.ok) {
         const apiErr = parseApiError(await response.text());
         setFieldErrors(apiErr.fieldErrors);
-        setFormError(apiErr.message || `Calculation failed (${response.status}).`);
+        setFormError(
+          apiErr.message || `Calculation failed (${response.status}).`
+        );
         return;
       }
 
       const data = await response.json();
       setCalcResult(data);
       setLayerMultiplier(
-        data?.layer_multiplier ?? data?.data?.layer_multiplier ?? data?.total_layers ?? "—"
+        data?.rows?.[0]?.layer_multiplier ?? data?.summary?.layer_count ?? "—"
       );
 
       if (isModal) {
         onSuccess?.("2 Brick calculation completed successfully.");
       }
     } catch {
-      setFormError("Unable to connect to the two-brick calculation service. Please try again.");
+      setFormError(
+        "Unable to connect to the two-brick calculation service. Please try again."
+      );
     } finally {
       setIsCalculating(false);
     }
@@ -240,6 +359,19 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
       navigate("/Combination/TwoBrick/View");
     }
   }
+
+  const selectedSectionLabel =
+    sectionOptions.find((opt) => opt.value === String(formValues.section_id))
+      ?.label || "—";
+  const selectedBrick1Label =
+    brickOptions.find((opt) => opt.value === String(formValues.brick_1_id))
+      ?.label || "—";
+  const selectedBrick2Label =
+    brickOptions.find((opt) => opt.value === String(formValues.brick_2_id))
+      ?.label || "—";
+
+  const calcRows = Array.isArray(calcResult?.rows) ? calcResult.rows : [];
+  const calcSummary = calcResult?.summary || {};
 
   if (!authorized && !isModal) {
     return (
@@ -278,39 +410,53 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
           }}
         >
           <div className="project-form-field" style={{ width: "100%" }}>
-            <span>Project<strong aria-hidden="true"> *</strong></span>
+            <span>
+              Project<strong aria-hidden="true"> *</strong>
+            </span>
             <SearchableSelect
               options={projectOptions}
               value={formValues.project_id}
               onChange={(val) => setField("project_id", val)}
               disabled={isLoadingOptions}
               required
-              placeholder={isLoadingOptions ? "Loading projects..." : "Select Project"}
+              placeholder={
+                isLoadingOptions ? "Loading projects..." : "Select Project"
+              }
               searchPlaceholder="Search project..."
               ariaInvalid={Boolean(fieldErrors.project_id)}
-              ariaDescribedBy={fieldErrors.project_id ? "project_id-error" : undefined}
+              ariaDescribedBy={
+                fieldErrors.project_id ? "project_id-error" : undefined
+              }
             />
             <FieldError field="project_id" errors={fieldErrors} />
           </div>
 
           <div className="project-form-field" style={{ width: "100%" }}>
-            <span>Equipment<strong aria-hidden="true"> *</strong></span>
+            <span>
+              Equipment<strong aria-hidden="true"> *</strong>
+            </span>
             <SearchableSelect
               options={equipmentOptions}
               value={formValues.equipment_id}
               onChange={(val) => void handleEquipmentChange(val)}
               disabled={isLoadingOptions}
               required
-              placeholder={isLoadingOptions ? "Loading equipments..." : "Select Equipment"}
+              placeholder={
+                isLoadingOptions ? "Loading equipments..." : "Select Equipment"
+              }
               searchPlaceholder="Search equipment..."
               ariaInvalid={Boolean(fieldErrors.equipment_id)}
-              ariaDescribedBy={fieldErrors.equipment_id ? "equipment_id-error" : undefined}
+              ariaDescribedBy={
+                fieldErrors.equipment_id ? "equipment_id-error" : undefined
+              }
             />
             <FieldError field="equipment_id" errors={fieldErrors} />
           </div>
 
           <div className="project-form-field" style={{ width: "100%" }}>
-            <span>Section<strong aria-hidden="true"> *</strong></span>
+            <span>
+              Section<strong aria-hidden="true"> *</strong>
+            </span>
             <SearchableSelect
               options={sectionOptions}
               value={formValues.section_id}
@@ -318,10 +464,14 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
               disabled={!formValues.equipment_id || isLoadingSections}
               isLoading={isLoadingSections}
               required
-              placeholder={isLoadingSections ? "Loading sections..." : "Select Section"}
+              placeholder={
+                isLoadingSections ? "Loading sections..." : "Select Section"
+              }
               searchPlaceholder="Search section..."
               ariaInvalid={Boolean(fieldErrors.section_id)}
-              ariaDescribedBy={fieldErrors.section_id ? "section_id-error" : undefined}
+              ariaDescribedBy={
+                fieldErrors.section_id ? "section_id-error" : undefined
+              }
             />
             <FieldError field="section_id" errors={fieldErrors} />
           </div>
@@ -354,39 +504,51 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
           }}
         >
           <div className="project-form-field" style={{ width: "100%" }}>
-            <span>Brick 1<strong aria-hidden="true"> *</strong></span>
+            <span>
+              Brick 1<strong aria-hidden="true"> *</strong>
+            </span>
             <SearchableSelect
               options={brickOptions}
               value={formValues.brick_1_id}
               onChange={(val) => setField("brick_1_id", val)}
               disabled={isLoadingOptions}
               required
-              placeholder={isLoadingOptions ? "Loading bricks..." : "Select Brick 1"}
+              placeholder={
+                isLoadingOptions ? "Loading bricks..." : "Select Brick 1"
+              }
               searchPlaceholder="Search brick 1..."
               ariaInvalid={Boolean(fieldErrors.brick_1_id)}
-              ariaDescribedBy={fieldErrors.brick_1_id ? "brick_1_id-error" : undefined}
+              ariaDescribedBy={
+                fieldErrors.brick_1_id ? "brick_1_id-error" : undefined
+              }
             />
             <FieldError field="brick_1_id" errors={fieldErrors} />
           </div>
 
           <div className="project-form-field" style={{ width: "100%" }}>
-            <span>Brick 2<strong aria-hidden="true"> *</strong></span>
+            <span>
+              Brick 2<strong aria-hidden="true"> *</strong>
+            </span>
             <SearchableSelect
               options={brickOptions}
               value={formValues.brick_2_id}
               onChange={(val) => setField("brick_2_id", val)}
               disabled={isLoadingOptions}
               required
-              placeholder={isLoadingOptions ? "Loading bricks..." : "Select Brick 2"}
+              placeholder={
+                isLoadingOptions ? "Loading bricks..." : "Select Brick 2"
+              }
               searchPlaceholder="Search brick 2..."
               ariaInvalid={Boolean(fieldErrors.brick_2_id)}
-              ariaDescribedBy={fieldErrors.brick_2_id ? "brick_2_id-error" : undefined}
+              ariaDescribedBy={
+                fieldErrors.brick_2_id ? "brick_2_id-error" : undefined
+              }
             />
             <FieldError field="brick_2_id" errors={fieldErrors} />
           </div>
         </div>
 
-        {/* 4-column input row: Pi, Total Height (m), Step Dimension (mm), ID (m) */}
+        {/* 4-column input row: Pi, Total Height (mm), Step (mm), Base ID (mm) */}
         <div
           style={{
             display: "grid",
@@ -406,44 +568,46 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
           </label>
 
           <label className="project-form-field" style={{ width: "100%" }}>
-            <span>Total Height (m)</span>
+            <span>Total Height (mm)</span>
             <input
               type="text"
               inputMode="decimal"
               style={{ width: "100%" }}
               required
-              value={formValues.total_height}
-              onChange={(event) => setField("total_height", event.target.value)}
-              placeholder="Enter Total Height"
+              value={formValues.total_height_mm}
+              onChange={(event) =>
+                setField("total_height_mm", event.target.value)
+              }
+              placeholder="e.g. 3000.0"
             />
-            <FieldError field="total_height" errors={fieldErrors} />
+            <FieldError field="total_height_mm" errors={fieldErrors} />
           </label>
 
           <label className="project-form-field" style={{ width: "100%" }}>
-            <span>Step Dimension (mm)</span>
+            <span>Step (mm)</span>
             <input
               type="text"
               inputMode="decimal"
               style={{ width: "100%" }}
-              value={formValues.step_dimension}
-              onChange={(event) => setField("step_dimension", event.target.value)}
-              placeholder="Optional"
+              value={formValues.step_mm}
+              onChange={(event) => setField("step_mm", event.target.value)}
+              placeholder="e.g. 0.5 (Optional)"
             />
-            <FieldError field="step_dimension" errors={fieldErrors} />
+            <FieldError field="step_mm" errors={fieldErrors} />
           </label>
 
           <label className="project-form-field" style={{ width: "100%" }}>
-            <span>ID (m)</span>
+            <span>Base ID (mm)</span>
             <input
               type="text"
               inputMode="decimal"
               style={{ width: "100%" }}
               required
-              value={formValues.id_value}
-              onChange={(event) => setField("id_value", event.target.value)}
-              placeholder="Enter ID"
+              value={formValues.base_id_mm}
+              onChange={(event) => setField("base_id_mm", event.target.value)}
+              placeholder="e.g. 500.0"
             />
-            <FieldError field="id_value" errors={fieldErrors} />
+            <FieldError field="base_id_mm" errors={fieldErrors} />
           </label>
         </div>
 
@@ -456,28 +620,50 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
             alignItems: "end",
           }}
         >
-          <div className="project-form-field" style={{ width: "100%" }}>
-            <span>Brick Height Source</span>
-            <SearchableSelect
-              options={BRICK_HEIGHT_SOURCE_OPTIONS}
-              value={formValues.brick_height_source}
-              onChange={(val) => setField("brick_height_source", val)}
-              placeholder="Select source"
-              searchPlaceholder="Search source..."
-            />
-          </div>
+          <label className="project-form-field" style={{ width: "100%", margin: 0 }}>
+            <span>
+              Brick Height Source<strong aria-hidden="true"> *</strong>
+            </span>
+            <select
+              style={{ width: "100%" }}
+              required
+              value={brickHeightSource}
+              onChange={(event) => setBrickHeightSource(event.target.value)}
+            >
+              <option value="">Select source</option>
+              {BRICK_HEIGHT_SOURCE_OPTIONS.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-          <label className="project-form-field" style={{ width: "100%" }}>
+          <label className="project-form-field" style={{ width: "100%", margin: 0 }}>
             <span>Automatic Layer Multiplier</span>
             <input
               type="text"
-              style={{ width: "100%", backgroundColor: "#e2e8f0" }}
-              value={layerMultiplier}
+              style={{ width: "100%", backgroundColor: "#f8fafc" }}
+              value={
+                isLoadingMultipliers
+                  ? "Loading..."
+                  : automaticLayerMultiplier !== ""
+                    ? automaticLayerMultiplier
+                    : "—"
+              }
               readOnly
+              placeholder="—"
             />
           </label>
 
-          <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: "10px",
+              justifyContent: "flex-end",
+              alignItems: "center",
+            }}
+          >
             <button
               className="project-form-cancel"
               type="button"
@@ -497,30 +683,339 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
           </div>
         </div>
 
+        {multiplierError && (
+          <div style={{ marginTop: "8px" }}>
+            <span style={{ color: "#dc2626", fontSize: "12px" }}>
+              {multiplierError}
+            </span>
+          </div>
+        )}
+
         {formError && (
           <div style={{ marginTop: "16px" }}>
             <StatusMessage type="error" message={formError} />
           </div>
         )}
         <FieldErrorSummary errors={fieldErrors} labels={twoBrickFieldLabels} />
+      </section>
 
-        {calcResult && (
+      {/* Section 3: Calculated Layer Details Table */}
+      {calcResult && (
+        <section
+          className="records-card project-add-card"
+          style={{
+            marginTop: "20px",
+            padding: "20px",
+            borderRadius: "8px",
+            border: "1px solid #e2e8f0",
+            background: "#ffffff",
+          }}
+        >
+          {/* Header */}
           <div
             style={{
-              marginTop: "20px",
-              padding: "16px",
-              background: "#f8fafc",
-              borderRadius: "8px",
-              border: "1px solid #e2e8f0",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              borderBottom: "1px solid #e2e8f0",
+              paddingBottom: "12px",
+              marginBottom: "16px",
             }}
           >
-            <h3 style={{ margin: "0 0 8px 0", fontSize: "15px" }}>Calculation Result</h3>
-            <pre style={{ margin: 0, fontSize: "13px", overflowX: "auto" }}>
-              {JSON.stringify(calcResult, null, 2)}
-            </pre>
+            <div>
+              <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600 }}>
+                Calculated Layer Details
+              </h2>
+              <p
+                style={{
+                  margin: "4px 0 0 0",
+                  fontSize: "13px",
+                  color: "#64748b",
+                }}
+              >
+                Calculated {calcSummary.layer_count ?? calcRows.length} layer
+                row(s). Review the values before saving.
+              </p>
+            </div>
+            {/* <button
+              type="button"
+              style={{
+                backgroundColor: "#22a047",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: "6px",
+                padding: "8px 16px",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Save Calculation
+            </button> */}
           </div>
-        )}
-      </section>
+
+          {/* Scrollable Table */}
+          <div style={{ overflowX: "auto", width: "100%" }}>
+            <table
+              style={{
+                width: "100%",
+                borderCollapse: "collapse",
+                fontSize: "12.5px",
+                whiteSpace: "nowrap",
+                textAlign: "center",
+              }}
+            >
+              <thead>
+                <tr
+                  style={{
+                    borderBottom: "2px solid #cbd5e1",
+                    backgroundColor: "#f8fafc",
+                  }}
+                >
+                  {[
+                    "Sl No",
+                    "Section Name",
+                    "Layer",
+                    "Pi",
+                    "Total Height (mm)",
+                    "Step (mm)",
+                    "ID (mm)",
+                    "Brick 1",
+                    "Brick 2",
+                    "Brick Height (mm)",
+                    "Brick Thk (mm)",
+                    "OD (mm)",
+                    "Cir ID (mm)",
+                    "Cir Mean (mm)",
+                    "Cir OD (mm)",
+                    "Avg Brick (mm)",
+                    "No of Brick",
+                    "Brick 1 Nos",
+                    "Brick 2 Nos",
+                    "Layer Multiplier",
+                    "Sum Bricks",
+                  ].map((header) => (
+                    <th
+                      key={header}
+                      style={{
+                        padding: "10px 12px",
+                        fontWeight: 600,
+                        color: "#1e293b",
+                        borderRight: "1px solid #e2e8f0",
+                      }}
+                    >
+                      {header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {calcRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={21}
+                      style={{ padding: "16px", color: "#64748b" }}
+                    >
+                      No layer rows returned.
+                    </td>
+                  </tr>
+                ) : (
+                  calcRows.map((row, index) => (
+                    <tr
+                      key={row.layer ?? index}
+                      style={{
+                        borderBottom: "1px solid #e2e8f0",
+                        backgroundColor:
+                          index % 2 === 0 ? "#ffffff" : "#f8fafc",
+                      }}
+                    >
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {index + 1}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {selectedSectionLabel}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.layer ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {Number(formValues.pi).toFixed(3)}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.total_height_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.step_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.id_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {selectedBrick1Label}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {selectedBrick2Label}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {brickHeightSource} ({row.brick_height_mm ?? "—"})
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.brick_thk_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.od_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.cir_id_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.cir_mean_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.cir_od_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.avg_brick_mm ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.no_of_brick ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.brick_1_nos ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.brick_2_nos ?? "—"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
+                        {row.layer_multiplier ?? "—"}
+                      </td>
+                      <td style={{ padding: "10px 12px", fontWeight: 600 }}>
+                        {row.sum_bricks ?? "—"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Footer Totals */}
+          <div
+            style={{
+              marginTop: "14px",
+              paddingTop: "10px",
+              borderTop: "1px solid #e2e8f0",
+              fontSize: "13px",
+              fontWeight: 600,
+              color: "#0f172a",
+            }}
+          >
+            Brick 1 Total: {calcSummary.total_brick_1 ?? 0} | Brick 2 Total:{" "}
+            {calcSummary.total_brick_2 ?? 0} | Total Bricks:{" "}
+            {calcSummary.grand_total ?? 0}
+          </div>
+        </section>
+      )}
     </form>
   );
 
@@ -534,7 +1029,10 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
         <div className="breadcrumb">
           <span>Combination</span>
           <span className="breadcrumb-slash">/</span>
-          <span style={{ cursor: "pointer" }} onClick={() => navigate("/Combination/TwoBrick/View")}>
+          <span
+            style={{ cursor: "pointer" }}
+            onClick={() => navigate("/Combination/TwoBrick/View")}
+          >
             2 Brick
           </span>
           <span className="breadcrumb-slash">/</span>
@@ -543,11 +1041,20 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
 
         <section className="project-view-heading">
           <div>
-            <div className="eyebrow"><span className="eyebrow-dot" /> COMBINATION WORKSPACE</div>
+            <div className="eyebrow">
+              <span className="eyebrow-dot" /> COMBINATION WORKSPACE
+            </div>
             <h1>2 Brick Combination Calculation</h1>
-            <p className="welcome-copy">Select Project, Equipment, Section and both bricks, then enter the required dimensions.</p>
+            <p className="welcome-copy">
+              Select Project, Equipment, Section and both bricks, then enter the
+              required dimensions.
+            </p>
           </div>
-          <button className="project-form-cancel" type="button" onClick={handleCancel}>
+          <button
+            className="project-form-cancel"
+            type="button"
+            onClick={handleCancel}
+          >
             Back to saved calculations
           </button>
         </section>

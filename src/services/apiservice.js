@@ -31,4 +31,5 @@ export const apiPaths = {
   TwoBrickCalculate: "/api/two-brick-calculation/calculate/",
   EquipmentsAll: "/api/equipments/all/",
   EquipmentSectionsList: "/api/equipment-sections-list/",
+  TwoBricksLayerMultiplier: "/api/two-bricks-layer-multiplier/",
 };

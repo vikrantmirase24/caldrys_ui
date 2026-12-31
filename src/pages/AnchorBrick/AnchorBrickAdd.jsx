@@ -399,6 +399,11 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
         );
     }
 
+    function formatFormula(value) {
+        const text = String(value ?? "").trim();
+        return text !== "" ? text : "Not configured";
+    }
+
     const activeDimensions = selectedGeometryDetail
         ? DIMENSION_KEYS.filter(({ key }) => Boolean(selectedGeometryDetail[key]))
         : [];
@@ -493,6 +498,48 @@ export function AnchorBrickAdd({ isModal = false, onClose, onSuccess }) {
                     {isLoadingGeometryDetail && (
                         <div style={{ gridColumn: "1 / -1", fontSize: "14px" }}>
                             Loading geometry fields...
+                        </div>
+                    )}
+
+                    {!isLoadingGeometryDetail && selectedGeometryDetail && (
+                        <div
+                            style={{
+                                gridColumn: "1 / -1",
+                                backgroundColor: "#f8fafc",
+                                border: "1px solid #e2e8f0",
+                                borderRadius: "8px",
+                                padding: "12px 16px",
+                                display: "grid",
+                                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                                gap: "8px 24px",
+                                fontSize: "13px",
+                                color: "#334155",
+                            }}
+                        >
+                            <div>
+                                <strong>AREA:</strong>{" "}
+                                <span style={{ fontFamily: "monospace", color: selectedGeometryDetail.area ? "#0f172a" : "#64748b" }}>
+                                    {formatFormula(selectedGeometryDetail.area)}
+                                </span>
+                            </div>
+                            <div>
+                                <strong>DIA:</strong>{" "}
+                                <span style={{ fontFamily: "monospace", color: selectedGeometryDetail.dia ? "#0f172a" : "#64748b" }}>
+                                    {formatFormula(selectedGeometryDetail.dia)}
+                                </span>
+                            </div>
+                            <div>
+                                <strong>AVG:</strong>{" "}
+                                <span style={{ fontFamily: "monospace", color: selectedGeometryDetail.avg ? "#0f172a" : "#64748b" }}>
+                                    {formatFormula(selectedGeometryDetail.avg)}
+                                </span>
+                            </div>
+                            <div>
+                                <strong>VOL:</strong>{" "}
+                                <span style={{ fontFamily: "monospace", color: selectedGeometryDetail.volume ? "#0f172a" : "#64748b" }}>
+                                    {formatFormula(selectedGeometryDetail.volume)}
+                                </span>
+                            </div>
                         </div>
                     )}
 
