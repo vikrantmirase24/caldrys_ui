@@ -123,7 +123,7 @@ export function GeometryAdd({ isModal = false, onClose, onSuccess }) {
           }}
         >
           <label className="project-form-field" style={{ width: "100%" }}>
-            <span>Geometry name<strong aria-hidden="true"> *</strong></span>
+            <span>Geometry Name<strong aria-hidden="true"> *</strong></span>
             <input
               type="text"
               style={{ width: "100%" }}
@@ -139,7 +139,7 @@ export function GeometryAdd({ isModal = false, onClose, onSuccess }) {
           </label>
 
           <label className="project-form-field" style={{ width: "100%" }}>
-            <span>Used for<strong aria-hidden="true"> *</strong></span>
+            <span>Used For<strong aria-hidden="true"> *</strong></span>
             <select
               style={{ width: "100%" }}
               required

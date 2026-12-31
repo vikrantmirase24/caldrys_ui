@@ -4,11 +4,17 @@ import { FieldError } from "../../components/FieldErrorSummary.jsx";
 export const materialDimensions = ["a", "b", "c", "d", "e1", "e2", "f1", "f2", "g1", "g2"];
 export const calculationDimensions = [
   { key: "length", label: "Length (m)" },
-  { key: "width_height", label: "Width / Height (m)" },
+  { key: "width", label: "Width (m)" },
+  { key: "height", label: "Height (m)" },
   { key: "thickness", label: "Thickness (m)" },
+  { key: "p_1", label: "P1" },
+  { key: "p_2", label: "P2" },
+  { key: "d_1", label: "D1" },
+  { key: "d_2", label: "D2" },
 ];
 
 export const MATERIAL_VARS = ["A", "B", "C", "D", "E1", "E2", "F1", "F2", "G1", "G2"];
+export const CALC_VARS = ["LENGTH", "WIDTH", "HEIGHT", "THICKNESS", "P_1", "P_2", "D_1", "D_2"];
 export const MATH_FUNCS = ["PI()", "SIN()", "COS()", "TAN()", "SQRT()", "ABS()"];
 
 export const initialFormValues = {
@@ -17,8 +23,13 @@ export const initialFormValues = {
   status: "Active",
   description: "",
   length: false,
-  width_height: false,
+  width: false,
+  height: false,
   thickness: false,
+  p_1: false,
+  p_2: false,
+  d_1: false,
+  d_2: false,
   calculation_area_formula: "",
   calculation_volume_formula: "",
   a: false,
@@ -43,8 +54,13 @@ export const fieldLabels = {
   status: "Status",
   description: "Description",
   length: "Length (m)",
-  width_height: "Width / Height (m)",
+  width: "Width (m)",
+  height: "Height (m)",
   thickness: "Thickness (m)",
+  p_1: "P1",
+  p_2: "P2",
+  d_1: "D1",
+  d_2: "D2",
   area: "Area formula",
   volume: "Volume formula",
   a: "A",
@@ -87,15 +103,23 @@ export function normalizeGeometry(raw) {
   const id = raw.id ?? raw.pk ?? raw.geometry_id;
   if (id === undefined || id === null) return null;
 
+  const usedForRaw = String(raw.used_for ?? "").toUpperCase();
+  const statusRaw = String(raw.status ?? "").toUpperCase();
+
   return {
     id: String(id),
     geometry_name: String(raw.geometry_name ?? raw.name ?? ""),
-    used_for: raw.used_for === "Material" ? "Material" : "Calculation",
-    status: raw.status === "Inactive" || raw.is_active === false ? "Inactive" : "Active",
+    used_for: usedForRaw === "MATERIAL" ? "Material" : "Calculation",
+    status: statusRaw === "INACTIVE" || raw.is_active === false ? "Inactive" : "Active",
     description: String(raw.description ?? ""),
     length: Boolean(raw.length),
-    width_height: Boolean(raw.width_height),
+    width: Boolean(raw.width),
+    height: Boolean(raw.height),
     thickness: Boolean(raw.thickness),
+    p_1: Boolean(raw.p_1),
+    p_2: Boolean(raw.p_2),
+    d_1: Boolean(raw.d_1),
+    d_2: Boolean(raw.d_2),
     calculation_area_formula: String(raw.calculation_area_formula ?? raw.area ?? ""),
     calculation_volume_formula: String(raw.calculation_volume_formula ?? raw.volume ?? ""),
     a: Boolean(raw.a),
@@ -131,8 +155,13 @@ export function buildGeometryPayload(formValues) {
     status: formValues.status,
     description: formValues.description.trim(),
     length: Boolean(formValues.length),
-    width_height: Boolean(formValues.width_height),
+    width: Boolean(formValues.width),
+    height: Boolean(formValues.height),
     thickness: Boolean(formValues.thickness),
+    p_1: Boolean(formValues.p_1),
+    p_2: Boolean(formValues.p_2),
+    d_1: Boolean(formValues.d_1),
+    d_2: Boolean(formValues.d_2),
     area: (isMaterial
       ? formValues.material_area_formula
       : formValues.calculation_area_formula
@@ -190,24 +219,56 @@ export function FormulaField({
   }
 
   return (
-    <div className="project-form-field geometry-formula-field">
-      <label htmlFor={`formula-${field}`}>
+    <div
+      className="project-form-field geometry-formula-field"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "stretch",
+        justifyContent: "flex-start",
+        width: "100%",
+        margin: 0,
+      }}
+    >
+      <label htmlFor={`formula-${field}`} style={{ marginBottom: "6px" }}>
         <span>{label}</span>
       </label>
+
       <textarea
         ref={textareaRef}
         id={`formula-${field}`}
         rows={3}
+        style={{ width: "100%", minHeight: "88px", resize: "vertical" }}
         aria-invalid={Boolean(fieldErrors[field])}
         aria-describedby={fieldErrors[field] ? `${field}-error` : undefined}
         value={value}
         onChange={(event) => setField(field, event.target.value)}
         placeholder={placeholder}
       />
-      <small>{help}</small>
+
+      <small
+        style={{
+          minHeight: "34px",
+          lineHeight: "1.35",
+          marginTop: "6px",
+          wordBreak: "break-word",
+        }}
+      >
+        {help}
+      </small>
 
       {tokens.length > 0 && (
-        <div className="geometry-token-list" role="group" aria-label={`Insert token for ${label}`}>
+        <div
+          className="geometry-token-list"
+          role="group"
+          aria-label={`Insert token for ${label}`}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "6px",
+            marginTop: "8px",
+          }}
+        >
           {tokens.map((token) => (
             <button
               key={token}
@@ -238,8 +299,8 @@ export function GeometryFormFields({ values, setField, fieldErrors }) {
   const materialAvgTokens = [...MATERIAL_VARS, "AREA", "DIA", ...MATH_FUNCS];
   const materialVolTokens = [...MATERIAL_VARS, "AREA", "DIA", "AVG", ...MATH_FUNCS];
 
-  const calcAreaTokens = ["LENGTH", "WIDTH_HEIGHT", "THICKNESS", ...MATH_FUNCS];
-  const calcVolTokens = ["LENGTH", "WIDTH_HEIGHT", "THICKNESS", "AREA", ...MATH_FUNCS];
+  const calcAreaTokens = [...CALC_VARS, ...MATH_FUNCS];
+  const calcVolTokens = [...CALC_VARS, "AREA", ...MATH_FUNCS];
 
   return (
     <>
@@ -280,67 +341,65 @@ export function GeometryFormFields({ values, setField, fieldErrors }) {
       </div>
 
       {isMaterial ? (
-        <>
-          <div className="geometry-formula-grid is-four-col" style={{ gridColumn: "1 / -1" }}>
-            <FormulaField
-              label="AREA Formula"
-              field="material_area_formula"
-              value={String(values.material_area_formula ?? "")}
-              placeholder="Example: A * B"
-              help="Use A,B,C,D,E1,E2,F1,F2,G1,G2."
-              tokens={materialAreaTokens}
-              setField={setField}
-              fieldErrors={fieldErrors}
-            />
-            <FormulaField
-              label="DIA Formula"
-              field="dia"
-              value={String(values.dia ?? "")}
-              placeholder="Example: (A + B) / 2"
-              help="Use A,B,C,D,E1,E2,F1,F2,G1,G2,AREA."
-              tokens={materialDiaTokens}
-              setField={setField}
-              fieldErrors={fieldErrors}
-            />
-            <FormulaField
-              label="AVG Formula"
-              field="avg"
-              value={String(values.avg ?? "")}
-              placeholder="Enter AVG formula"
-              help="Use A,B,C,D,E1,E2,F1,F2,G1,G2,AREA,DIA."
-              tokens={materialAvgTokens}
-              setField={setField}
-              fieldErrors={fieldErrors}
-            />
-            <FormulaField
-              label="VOL Formula"
-              field="vol"
-              value={String(values.vol ?? "")}
-              placeholder="Enter VOL formula"
-              help="Use A,B,C,D,E1,E2,F1,F2,G1,G2,AREA,DIA,AVG."
-              tokens={materialVolTokens}
-              setField={setField}
-              fieldErrors={fieldErrors}
-            />
-          </div>
-
-          {/* <div className="geometry-calculated-grid" style={{ gridColumn: "1 / -1" }}>
-            {["AREA", "DIA", "AVG", "VOL"].map((output) => (
-              <div className="project-form-field" key={output}>
-                <span>{output}</span>
-                <input type="text" value="Calculated" readOnly disabled />
-              </div>
-            ))}
-          </div> */}
-        </>
+        <div
+          className="geometry-formula-grid is-four-col"
+          style={{
+            gridColumn: "1 / -1",
+            display: "grid",
+            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+            gap: "16px",
+            alignItems: "start",
+          }}
+        >
+          <FormulaField
+            label="AREA Formula"
+            field="material_area_formula"
+            value={String(values.material_area_formula ?? "")}
+            placeholder="Example: A * B"
+            help="Use A, B, C, D, E1, E2, F1, F2, G1, G2."
+            tokens={materialAreaTokens}
+            setField={setField}
+            fieldErrors={fieldErrors}
+          />
+          <FormulaField
+            label="DIA Formula"
+            field="dia"
+            value={String(values.dia ?? "")}
+            placeholder="Example: (A + B) / 2"
+            help="Use A, B, C, D, E1, E2, F1, F2, G1, G2, AREA."
+            tokens={materialDiaTokens}
+            setField={setField}
+            fieldErrors={fieldErrors}
+          />
+          <FormulaField
+            label="AVG Formula"
+            field="avg"
+            value={String(values.avg ?? "")}
+            placeholder="Example: (C + D) * 0.5"
+            help="Use A, B, C, D, E1, E2, F1, F2, G1, G2, AREA, DIA."
+            tokens={materialAvgTokens}
+            setField={setField}
+            fieldErrors={fieldErrors}
+          />
+          <FormulaField
+            label="VOLUME Formula"
+            field="vol"
+            value={String(values.vol ?? "")}
+            placeholder="Example: AREA * AVG"
+            help="Use A, B, C, D, E1, E2, F1, F2, G1, G2, AREA, DIA, AVG."
+            tokens={materialVolTokens}
+            setField={setField}
+            fieldErrors={fieldErrors}
+          />
+        </div>
       ) : (
         <div className="geometry-formula-grid is-two-col" style={{ gridColumn: "1 / -1" }}>
           <FormulaField
             label="Area Formula"
             field="calculation_area_formula"
             value={String(values.calculation_area_formula ?? "")}
-            placeholder="Example: LENGTH * WIDTH_HEIGHT"
-            help="Use LENGTH, WIDTH_HEIGHT, THICKNESS. PI/SIN/COS/TAN use degrees."
+            placeholder="Example: LENGTH * WIDTH"
+            help="Use LENGTH, WIDTH, HEIGHT, THICKNESS, P_1, P_2, D_1, D_2. PI/SIN/COS/TAN use degrees."
             tokens={calcAreaTokens}
             tokenHint="Click a variable or function to insert it at the cursor position."
             setField={setField}
@@ -361,4 +420,4 @@ export function GeometryFormFields({ values, setField, fieldErrors }) {
       )}
     </>
   );
-}   
+}

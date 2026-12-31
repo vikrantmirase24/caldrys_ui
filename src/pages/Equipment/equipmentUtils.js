@@ -3,6 +3,7 @@ export const initialEquipmentForm = {
   equipment_name: "",
   description: "",
   status: "Active",
+  equipment_image: "",
 };
 
 export const initialSectionForm = {
@@ -50,11 +51,20 @@ export function normalizeEquipment(raw) {
   if (!isObject(raw)) return null;
   const id = raw.id ?? raw.pk ?? raw.equipment_id;
   if (id === undefined || id === null) return null;
+
+  const imageVal =
+    raw.equipment_image ??
+    raw.equipment_image_url ??
+    raw.image_url ??
+    raw.image ??
+    "";
+
   return {
     id: String(id),
     equipment_code: String(raw.equipment_code ?? ""),
     equipment_name: String(raw.equipment_name ?? ""),
     description: String(raw.description ?? ""),
+    equipment_image: typeof imageVal === "string" ? imageVal : "",
     status: raw.status === "Inactive" || raw.is_active === false ? "Inactive" : "Active",
   };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
@@ -15,11 +15,17 @@ import {
 import { extractNextCode, initialEquipmentForm } from "./equipmentUtils.js";
 import "../../styles/workspace.css";
 
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MAX_IMAGE_SIZE_MB = 5;
+
 export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
   const navigate = useNavigate();
+  const fileInputRef = useRef(null);
 
   const [authorized, setAuthorized] = useState(false);
   const [formValues, setFormValues] = useState(initialEquipmentForm);
+  const [equipmentImage, setEquipmentImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
   const [isLoadingNextCode, setIsLoadingNextCode] = useState(false);
   const [formError, setFormError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
@@ -73,12 +79,66 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
     return () => window.clearTimeout(timer);
   }, [fetchNextEquipmentCode, navigate]);
 
+  // Memory leak rokne ke liye preview URL cleanup
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
   function setField(key, value) {
     setFormValues((current) => ({ ...current, [key]: value }));
     setFieldErrors((current) => {
       if (!(key in current)) return current;
       const next = { ...current };
       delete next[key];
+      return next;
+    });
+  }
+
+  function handleImageChange(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setFieldErrors((current) => ({
+        ...current,
+        equipment_image: "Please upload a valid image (JPG, PNG, WEBP, or GIF).",
+      }));
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+      setFieldErrors((current) => ({
+        ...current,
+        equipment_image: `Image size must be less than ${MAX_IMAGE_SIZE_MB} MB.`,
+      }));
+      event.target.value = "";
+      return;
+    }
+
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+
+    setEquipmentImage(file);
+    setImagePreview(URL.createObjectURL(file));
+    setFieldErrors((current) => {
+      if (!("equipment_image" in current)) return current;
+      const next = { ...current };
+      delete next.equipment_image;
+      return next;
+    });
+  }
+
+  function handleRemoveImage() {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setEquipmentImage(null);
+    setImagePreview("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    setFieldErrors((current) => {
+      if (!("equipment_image" in current)) return current;
+      const next = { ...current };
+      delete next.equipment_image;
       return next;
     });
   }
@@ -97,18 +157,21 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
     setFieldErrors({});
     setIsSubmitting(true);
 
-    const payload = {
-      equipment_code: formValues.equipment_code.trim(),
-      equipment_name: formValues.equipment_name.trim(),
-      description: formValues.description.trim(),
-      status: formValues.status,
-    };
+    const formData = new FormData();
+    formData.append("equipment_code", formValues.equipment_code.trim());
+    formData.append("equipment_name", formValues.equipment_name.trim());
+    formData.append("description", formValues.description.trim());
+    formData.append("status", formValues.status);
+    if (equipmentImage) {
+      formData.append("equipment_image", equipmentImage);
+    }
 
     try {
+      // Note: FormData bhejte waqt Content-Type header manually mat set karein
       const response = await authenticatedFetch(`${API_BASE_URL}${apiPaths.Equipment}`, {
         method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify(payload),
+        headers: getAuthHeaders(),
+        body: formData,
       });
 
       if (!response.ok) {
@@ -220,6 +283,69 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
             </select>
             <FieldError field="status" errors={fieldErrors} />
           </label>
+
+          {/* Equipment Image Upload Field */}
+          <div className="project-form-field" style={{ gridColumn: "1 / -1", width: "100%" }}>
+            <span>Equipment image</span>
+            <input
+              ref={fileInputRef}
+              id="equipment_image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="equipment-file-input-hidden"
+              aria-invalid={Boolean(fieldErrors.equipment_image)}
+              aria-describedby={fieldErrors.equipment_image ? "equipment_image-error" : undefined}
+              onChange={handleImageChange}
+            />
+
+            <div
+              className={`equipment-image-upload-box ${
+                fieldErrors.equipment_image ? "has-error" : ""
+              }`}
+            >
+              {imagePreview ? (
+                <div className="equipment-image-preview-row">
+                  <img
+                    src={imagePreview}
+                    alt="Equipment preview"
+                    className="equipment-image-thumb"
+                  />
+                  <div className="equipment-image-meta">
+                    <strong className="equipment-image-name">{equipmentImage?.name}</strong>
+                    <span className="equipment-image-size">
+                      {(equipmentImage.size / (1024 * 1024)).toFixed(2)} MB
+                    </span>
+                    <div className="equipment-image-actions">
+                      <button
+                        type="button"
+                        className="project-form-cancel equipment-image-btn"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        Change image
+                      </button>
+                      <button
+                        type="button"
+                        className="equipment-image-remove-btn"
+                        onClick={handleRemoveImage}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <label htmlFor="equipment_image" className="equipment-image-dropzone">
+                  <span className="equipment-image-dropzone-title">
+                    Click to upload equipment image
+                  </span>
+                  <span className="equipment-image-dropzone-hint">
+                    PNG, JPG, WEBP or GIF (max {MAX_IMAGE_SIZE_MB} MB)
+                  </span>
+                </label>
+              )}
+            </div>
+            <FieldError field="equipment_image" errors={fieldErrors} />
+          </div>
         </div>
 
         {formError && <StatusMessage type="error" message={formError} />}
@@ -230,6 +356,7 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
             equipment_name: "Equipment name",
             description: "Description",
             status: "Status",
+            equipment_image: "Equipment image",
           }}
         />
 

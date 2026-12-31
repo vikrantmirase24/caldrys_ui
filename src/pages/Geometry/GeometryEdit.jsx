@@ -71,8 +71,13 @@ export function GeometryEdit({ isModal = false, geometryId = null, onClose, onSu
         status: record.status,
         description: record.description,
         length: record.length,
-        width_height: record.width_height,
+        width: record.width,
+        height: record.height,
         thickness: record.thickness,
+        p_1: record.p_1,
+        p_2: record.p_2,
+        d_1: record.d_1,
+        d_2: record.d_2,
         calculation_area_formula: record.calculation_area_formula,
         calculation_volume_formula: record.calculation_volume_formula,
         a: record.a,
@@ -212,7 +217,7 @@ export function GeometryEdit({ isModal = false, geometryId = null, onClose, onSu
             }}
           >
             <label className="project-form-field" style={{ width: "100%" }}>
-              <span>Geometry name<strong aria-hidden="true"> *</strong></span>
+              <span>Geometry Name<strong aria-hidden="true"> *</strong></span>
               <input
                 type="text"
                 style={{ width: "100%" }}
@@ -228,7 +233,7 @@ export function GeometryEdit({ isModal = false, geometryId = null, onClose, onSu
             </label>
 
             <label className="project-form-field" style={{ width: "100%" }}>
-              <span>Used for<strong aria-hidden="true"> *</strong></span>
+              <span>Used For<strong aria-hidden="true"> *</strong></span>
               <select
                 style={{ width: "100%" }}
                 required

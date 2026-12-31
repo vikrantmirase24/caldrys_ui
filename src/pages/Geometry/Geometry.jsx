@@ -424,7 +424,6 @@ export function Geometry() {
             )}
             {actionError && <StatusMessage type="error" message={actionError} />}
             <dl className="unit-details-list">
-              <div><dt>ID</dt><dd>{viewRecord.id}</dd></div>
               <div><dt>Geometry name</dt><dd>{viewRecord.geometry_name || "—"}</dd></div>
               <div><dt>Used for</dt><dd>{viewRecord.used_for || "—"}</dd></div>
               <div><dt>Description</dt><dd>{viewRecord.description || "—"}</dd></div>

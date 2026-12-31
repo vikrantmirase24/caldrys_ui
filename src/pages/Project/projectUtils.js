@@ -31,11 +31,11 @@ export const initialFormValues = {
 };
 
 export const projectFields = [
-  { name: "project_code", label: "Project code", placeholder: "e.g. 001", required: true },
-  { name: "project_name", label: "Project name", placeholder: "e.g. Enter project name", required: true },
+  { name: "project_code", label: "Project Code", placeholder: "e.g. 001", required: true },
+  { name: "project_name", label: "Project Name", placeholder: "e.g. Enter project name", required: true },
   { name: "customer", label: "Customer", placeholder: "e.g. Enter customer name", required: true },
-  { name: "end_user", label: "End user", placeholder: "e.g. Enter end user name", required: true },
-  { name: "controlled_by", label: "Controlled by", placeholder: "e.g. 014/BOM/02", required: false },
+  { name: "end_user", label: "End User", placeholder: "e.g. Enter end user name", required: true },
+  { name: "controlled_by", label: "Controlled By", placeholder: "e.g. 014/BOM/02", required: false },
   { name: "location", label: "Location", placeholder: "e.g. Enter location", required: true },
 ];
 
