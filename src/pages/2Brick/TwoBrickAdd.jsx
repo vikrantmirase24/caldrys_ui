@@ -4,6 +4,7 @@ import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
+import { ToastNotification } from "../../components/ToastNotification.jsx";
 import {
   FieldError,
   FieldErrorSummary,
@@ -45,12 +46,15 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
 
   const [isCalculating, setIsCalculating] = useState(false);
   const [calcResult, setCalcResult] = useState(null);
-  const [layerMultiplier, setLayerMultiplier] = useState("—");
 
   const [brickHeightSource, setBrickHeightSource] = useState("");
   const [layerMultipliers, setLayerMultipliers] = useState(null);
   const [isLoadingMultipliers, setIsLoadingMultipliers] = useState(false);
   const [multiplierError, setMultiplierError] = useState("");
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [toast, setToast] = useState(null);
 
   useEffect(() => {
     if (!isModal) {
@@ -197,33 +201,15 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
     };
   }, [authorized, formValues.brick_1_id, formValues.total_height_mm, brickHeightSource]);
 
-  function getAutomaticMultiplier(sourceKey, data) {
-    if (!sourceKey || !data) return "";
+  useEffect(() => {
+    if (!toast || toast.type !== "success" || isModal) return;
 
-    const keyLower = sourceKey.toLowerCase();
-    const keyUpper = sourceKey.toUpperCase();
+    const timer = window.setTimeout(() => {
+      navigate("/Combination/TwoBrick/View");
+    }, 3000);
 
-    // Case 1: API array return kare
-    if (Array.isArray(data)) {
-      const match = data.find((item) => {
-        const k = String(item?.source ?? item?.brick_height_source ?? item?.key ?? item?.name ?? "").toLowerCase();
-        return k === keyLower;
-      });
-      if (match) {
-        return String(match.multiplier ?? match.value ?? match.layer_multiplier ?? "");
-      }
-      return "";
-    }
-
-    // Case 2: API direct object return kare (e.g. { a: 10, b: 20 } ya { multiplier_a: 10 })
-    const directVal =
-      data[keyLower] ??
-      data[keyUpper] ??
-      data[`multiplier_${keyLower}`] ??
-      data[`${keyLower}_multiplier`];
-
-    return directVal !== undefined && directVal !== null ? String(directVal) : "";
-  }
+    return () => window.clearTimeout(timer);
+  }, [toast, isModal, navigate]);
 
   const automaticLayerMultiplier =
     layerMultipliers?.automatic_layer_multiplier !== undefined &&
@@ -284,6 +270,7 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
   async function handleCalculate(event) {
     event.preventDefault();
     setFormError("");
+    setSaveError("");
     setFieldErrors({});
     setCalcResult(null);
 
@@ -310,9 +297,9 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
         ? { step_mm: Number(formValues.step_mm) }
         : {}),
       base_id_mm: Number(formValues.base_id_mm),
-      // handleCalculate ke payload me:
       brick_height_source: brickHeightSource,
-      layer_multiplier: automaticLayerMultiplier,
+      layer_multiplier:
+        automaticLayerMultiplier !== "" ? Number(automaticLayerMultiplier) : 0,
     };
 
     try {
@@ -336,9 +323,6 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
 
       const data = await response.json();
       setCalcResult(data);
-      setLayerMultiplier(
-        data?.rows?.[0]?.layer_multiplier ?? data?.summary?.layer_count ?? "—"
-      );
 
       if (isModal) {
         onSuccess?.("2 Brick calculation completed successfully.");
@@ -349,6 +333,68 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
       );
     } finally {
       setIsCalculating(false);
+    }
+  }
+
+  async function handleSaveCalculation() {
+    if (!calcResult) return;
+
+    setSaveError("");
+    setFieldErrors({});
+    setIsSaving(true);
+
+    const payload = {
+      project: Number(formValues.project_id),
+      equipment: Number(formValues.equipment_id),
+      section: Number(formValues.section_id),
+      brick_1: Number(formValues.brick_1_id),
+      brick_2: Number(formValues.brick_2_id),
+      pi: Number(formValues.pi),
+      total_height: Number(formValues.total_height_mm),
+      step_dimension:
+        formValues.step_mm.trim() !== "" ? Number(formValues.step_mm) : 0,
+      inner_dia: Number(formValues.base_id_mm),
+      brick_height_source: brickHeightSource,
+      layer_multiplier:
+        automaticLayerMultiplier !== ""
+          ? Number(automaticLayerMultiplier)
+          : 0,
+    };
+
+    try {
+      const response = await authenticatedFetch(
+        `${API_BASE_URL}${apiPaths.TwoBrickCalculations || "/api/two-bricks/"}`,
+        {
+          method: "POST",
+          headers: getAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(payload),
+        }
+      );
+
+      if (!response.ok) {
+        const apiErr = parseApiError(await response.text());
+        setFieldErrors(apiErr.fieldErrors);
+        setSaveError(
+          apiErr.message || `Unable to save calculation (${response.status}).`
+        );
+        return;
+      }
+
+      if (isModal) {
+        onSuccess?.("2 Brick calculation saved successfully.");
+      } else {
+        setToast({
+          type: "success",
+          title: "Saved",
+          message: "2 Brick calculation saved successfully.",
+        });
+      }
+    } catch {
+      setSaveError(
+        "Unable to connect to the two-brick save service. Please try again."
+      );
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -384,7 +430,6 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
 
   const formContent = (
     <form className="project-page-form" onSubmit={handleCalculate}>
-      {/* Section 1: Project, Equipment & Section Selection */}
       <section
         className="records-card project-add-card"
         style={{
@@ -478,7 +523,6 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
         </div>
       </section>
 
-      {/* Section 2: Brick & Calculation Inputs */}
       <section
         className="records-card project-add-card"
         style={{
@@ -548,7 +592,6 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
           </div>
         </div>
 
-        {/* 4-column input row: Pi, Total Height (mm), Step (mm), Base ID (mm) */}
         <div
           style={{
             display: "grid",
@@ -611,7 +654,6 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
           </label>
         </div>
 
-        {/* Bottom row: Brick Height Source, Automatic Layer Multiplier, Calculate Button */}
         <div
           style={{
             display: "grid",
@@ -699,7 +741,6 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
         <FieldErrorSummary errors={fieldErrors} labels={twoBrickFieldLabels} />
       </section>
 
-      {/* Section 3: Calculated Layer Details Table */}
       {calcResult && (
         <section
           className="records-card project-add-card"
@@ -711,7 +752,6 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
             background: "#ffffff",
           }}
         >
-          {/* Header */}
           <div
             style={{
               display: "flex",
@@ -737,24 +777,30 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
                 row(s). Review the values before saving.
               </p>
             </div>
-            {/* <button
+            
+            <button
               type="button"
+              className="force-logout-confirm project-form-submit"
+              onClick={() => void handleSaveCalculation()}
+              disabled={isSaving}
               style={{
-                backgroundColor: "#22a047",
-                color: "#ffffff",
-                border: "none",
-                borderRadius: "6px",
-                padding: "8px 16px",
+                padding: "8px 18px",
                 fontSize: "13px",
-                fontWeight: 600,
-                cursor: "pointer",
+                whiteSpace: "nowrap",
+                cursor: isSaving ? "not-allowed" : "pointer",
+                opacity: isSaving ? 0.7 : 1,
               }}
             >
-              Save Calculation
-            </button> */}
+              {isSaving ? "Saving..." : "Save Calculation"}
+            </button>
           </div>
 
-          {/* Scrollable Table */}
+          {saveError && (
+            <div style={{ marginBottom: "12px" }}>
+              <StatusMessage type="error" message={saveError} />
+            </div>
+          )}
+
           <div style={{ overflowX: "auto", width: "100%" }}>
             <table
               style={{
@@ -829,164 +875,64 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
                           index % 2 === 0 ? "#ffffff" : "#f8fafc",
                       }}
                     >
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {index + 1}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {selectedSectionLabel}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.layer ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {Number(formValues.pi).toFixed(3)}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.total_height_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.step_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.id_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {selectedBrick1Label}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {selectedBrick2Label}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {brickHeightSource} ({row.brick_height_mm ?? "—"})
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.brick_thk_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.od_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.cir_id_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.cir_mean_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.cir_od_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.avg_brick_mm ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.no_of_brick ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.brick_1_nos ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.brick_2_nos ?? "—"}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 12px",
-                          borderRight: "1px solid #e2e8f0",
-                        }}
-                      >
+                      <td style={{ padding: "10px 12px", borderRight: "1px solid #e2e8f0" }}>
                         {row.layer_multiplier ?? "—"}
                       </td>
                       <td style={{ padding: "10px 12px", fontWeight: 600 }}>
@@ -999,7 +945,6 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
             </table>
           </div>
 
-          {/* Footer Totals */}
           <div
             style={{
               marginTop: "14px",
@@ -1024,6 +969,14 @@ export function TwoBrickAdd({ isModal = false, onClose, onSuccess }) {
   return (
     <div className="app-shell">
       <DashboardNavBar />
+
+      <ToastNotification
+        type={toast?.type}
+        title={toast?.title}
+        message={toast?.message}
+        duration={3000}
+        onClose={() => setToast(null)}
+      />
 
       <main id="top" className="content-shell project-view">
         <div className="breadcrumb">
