@@ -369,7 +369,14 @@ export function Role() {
             className="force-logout-modal project-form-modal"
             role="dialog"
             aria-modal="true"
-            style={{ maxWidth: "600px", width: "92%", maxHeight: "90vh", overflowY: "auto" }}
+            style={{
+              maxWidth: "960px",
+              width: "94%",
+              maxHeight: "92vh",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+            }}
           >
             {formModal.mode === "add" ? (
               <RoleAdd
