@@ -10,6 +10,7 @@ export const apiPaths = {
   ChangePassword: "/api/auth/change-password/",
   ForceLogout: "/api/auth/force-logout/",
   RefreshToken: "/api/auth/token/refresh/",
+  Users: "/api/auth/users/",
   Projects: "/api/projects/",
   NextProjectCode: "/api/next-project-code/",
   Units: "/api/units/",
@@ -32,4 +33,7 @@ export const apiPaths = {
   EquipmentsAll: "/api/equipments/all/",
   EquipmentSectionsList: "/api/equipment-sections-list/",
   TwoBricksLayerMultiplier: "/api/two-bricks-layer-multiplier/",
+  IpWhitelists: "/api/auth/ip-whitelist/",
+  Roles: "/api/auth/roles/",
+  Menus: "/api/auth/menus/",
 };

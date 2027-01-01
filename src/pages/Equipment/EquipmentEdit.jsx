@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
+import { SearchableSelect } from "../../components/SearchableSelect.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
 import { FieldError, FieldErrorSummary } from "../../components/FieldErrorSummary.jsx";
 import { parseApiError } from "../../lib/apiError.js";
@@ -12,7 +13,7 @@ import {
   hasAuthSession,
   subscribeToAuthSession,
 } from "../../lib/auth.js";
-import { initialEquipmentForm, normalizeEquipment } from "./equipmentUtils.js";
+import { extractList, initialEquipmentForm, normalizeEquipment } from "./equipmentUtils.js";
 import "../../styles/workspace.css";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -23,9 +24,15 @@ function resolveImageUrl(rawUrl) {
   const trimmed = rawUrl.trim();
   if (!trimmed) return "";
   if (/^(https?:|blob:|data:)/i.test(trimmed)) return trimmed;
-  const base = String(API_BASE_URL || "").replace(/\/+$/, "");
+
+  let origin = String(API_BASE_URL || "").replace(/\/+$/, "");
+  try {
+    origin = new URL(API_BASE_URL).origin;
+  } catch {
+    // keep stripped base
+  }
   const path = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-  return `${base}${path}`;
+  return `${origin}${path}`;
 }
 
 export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, onSuccess }) {
@@ -35,7 +42,13 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
   const fileInputRef = useRef(null);
 
   const [authorized, setAuthorized] = useState(false);
-  const [formValues, setFormValues] = useState(initialEquipmentForm);
+  const [formValues, setFormValues] = useState({
+    ...initialEquipmentForm,
+    project: "",
+  });
+  const [projectOptions, setProjectOptions] = useState([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
+
   const [equipmentImage, setEquipmentImage] = useState(null);
   const [existingImageUrl, setExistingImageUrl] = useState("");
   const [imagePreview, setImagePreview] = useState("");
@@ -46,6 +59,42 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
   const [formError, setFormError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const fetchProjects = useCallback(async () => {
+    setIsLoadingProjects(true);
+    try {
+      const response = await authenticatedFetch(`${API_BASE_URL}${apiPaths.Projects}`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        setProjectOptions([]);
+        return;
+      }
+
+      const data = await response.json();
+      const list = extractList(data, ["results", "projects", "items", "records", "data"]) || [];
+      const options = list
+        .map((item) => {
+          const projectId = item?.id ?? item?.pk ?? item?.project_id;
+          const label = item?.project_name ?? item?.name ?? item?.project_code ?? "";
+          if (projectId === undefined || projectId === null) return null;
+          return {
+            value: String(projectId),
+            label: String(label || projectId),
+          };
+        })
+        .filter(Boolean);
+
+      setProjectOptions(options);
+    } catch {
+      setProjectOptions([]);
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  }, []);
 
   const loadEquipment = useCallback(async () => {
     if (!id) {
@@ -79,7 +128,13 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
         return;
       }
 
+      const rawProject =
+        rawData?.project && typeof rawData.project === "object"
+          ? rawData.project.id ?? rawData.project.pk ?? rawData.project.project_id
+          : rawData?.project ?? rawData?.project_id ?? "";
+
       setFormValues({
+        project: rawProject !== undefined && rawProject !== null && rawProject !== "" ? String(rawProject) : "",
         equipment_code: record.equipment_code,
         equipment_name: record.equipment_name,
         description: record.description,
@@ -114,10 +169,11 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
       return;
     }
     const timer = window.setTimeout(() => {
+      void fetchProjects();
       void loadEquipment();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadEquipment, navigate]);
+  }, [fetchProjects, loadEquipment, navigate]);
 
   useEffect(() => {
     return () => {
@@ -199,9 +255,17 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
     event.preventDefault();
     setFormError("");
     setFieldErrors({});
+
+    if (!formValues.project) {
+      setFieldErrors({ project: "Please select a project." });
+      setFormError("Please select a project.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     const formData = new FormData();
+    formData.append("project", String(formValues.project));
     formData.append("equipment_code", formValues.equipment_code.trim());
     formData.append("equipment_name", formValues.equipment_name.trim());
     formData.append("description", formValues.description.trim());
@@ -214,7 +278,6 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
     }
 
     try {
-      // FormData bhejte waqt Content-Type header manually mat set karein
       const response = await authenticatedFetch(
         `${API_BASE_URL}${apiPaths.Equipment}${encodeURIComponent(id)}/`,
         {
@@ -287,6 +350,23 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
               gap: "16px",
             }}
           >
+            <div className="project-form-field" style={{ gridColumn: "1 / -1", width: "100%" }}>
+              <span>Project<strong aria-hidden="true"> *</strong></span>
+              <SearchableSelect
+                options={projectOptions}
+                value={formValues.project}
+                onChange={(val) => setField("project", val)}
+                disabled={isLoadingProjects}
+                isLoading={isLoadingProjects}
+                required
+                placeholder={isLoadingProjects ? "Loading projects..." : "Select project"}
+                searchPlaceholder="Search project..."
+                ariaInvalid={Boolean(fieldErrors.project)}
+                ariaDescribedBy={fieldErrors.project ? "project-error" : undefined}
+              />
+              <FieldError field="project" errors={fieldErrors} />
+            </div>
+
             <label className="project-form-field" style={{ width: "100%" }}>
               <span>Equipment code<strong aria-hidden="true"> *</strong></span>
               <input
@@ -349,7 +429,6 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
               <FieldError field="status" errors={fieldErrors} />
             </label>
 
-            {/* Equipment Image Upload Field */}
             <div className="project-form-field" style={{ gridColumn: "1 / -1", width: "100%" }}>
               <span>Equipment image</span>
               <input
@@ -421,6 +500,7 @@ export function EquipmentEdit({ isModal = false, equipmentId = null, onClose, on
           <FieldErrorSummary
             errors={fieldErrors}
             labels={{
+              project: "Project",
               equipment_code: "Equipment code",
               equipment_name: "Equipment name",
               description: "Description",

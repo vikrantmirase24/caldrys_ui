@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { API_BASE_URL, apiPaths } from "../../services/apiservice.js";
 import { DashboardFooter } from "../../components/DashboardFooter.jsx";
 import { DashboardNavBar } from "../../components/DashboardNavBar.jsx";
+import { SearchableSelect } from "../../components/SearchableSelect.jsx";
 import { StatusMessage } from "../../components/StatusMessage.jsx";
 import { FieldError, FieldErrorSummary } from "../../components/FieldErrorSummary.jsx";
 import { parseApiError } from "../../lib/apiError.js";
@@ -12,7 +13,7 @@ import {
   hasAuthSession,
   subscribeToAuthSession,
 } from "../../lib/auth.js";
-import { extractNextCode, initialEquipmentForm } from "./equipmentUtils.js";
+import { extractList, extractNextCode, initialEquipmentForm } from "./equipmentUtils.js";
 import "../../styles/workspace.css";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -23,7 +24,12 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
   const fileInputRef = useRef(null);
 
   const [authorized, setAuthorized] = useState(false);
-  const [formValues, setFormValues] = useState(initialEquipmentForm);
+  const [formValues, setFormValues] = useState({
+    ...initialEquipmentForm,
+    project: "",
+  });
+  const [projectOptions, setProjectOptions] = useState([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [equipmentImage, setEquipmentImage] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [isLoadingNextCode, setIsLoadingNextCode] = useState(false);
@@ -58,6 +64,42 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
     }
   }, []);
 
+  const fetchProjects = useCallback(async () => {
+    setIsLoadingProjects(true);
+    try {
+      const response = await authenticatedFetch(`${API_BASE_URL}${apiPaths.Projects}`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        setProjectOptions([]);
+        return;
+      }
+
+      const data = await response.json();
+      const list = extractList(data, ["results", "projects", "items", "records", "data"]) || [];
+      const options = list
+        .map((item) => {
+          const id = item?.id ?? item?.pk ?? item?.project_id;
+          const label = item?.project_name ?? item?.name ?? item?.project_code ?? "";
+          if (id === undefined || id === null) return null;
+          return {
+            value: String(id),
+            label: String(label || id),
+          };
+        })
+        .filter(Boolean);
+
+      setProjectOptions(options);
+    } catch {
+      setProjectOptions([]);
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isModal) {
       document.title = "Add Equipment | Calderys";
@@ -75,11 +117,11 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
     }
     const timer = window.setTimeout(() => {
       void fetchNextEquipmentCode();
+      void fetchProjects();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [fetchNextEquipmentCode, navigate]);
+  }, [fetchNextEquipmentCode, fetchProjects, navigate]);
 
-  // Memory leak rokne ke liye preview URL cleanup
   useEffect(() => {
     return () => {
       if (imagePreview) URL.revokeObjectURL(imagePreview);
@@ -155,9 +197,17 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
     event.preventDefault();
     setFormError("");
     setFieldErrors({});
+
+    if (!formValues.project) {
+      setFieldErrors({ project: "Please select a project." });
+      setFormError("Please select a project.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     const formData = new FormData();
+    formData.append("project", String(formValues.project));
     formData.append("equipment_code", formValues.equipment_code.trim());
     formData.append("equipment_name", formValues.equipment_name.trim());
     formData.append("description", formValues.description.trim());
@@ -167,7 +217,6 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
     }
 
     try {
-      // Note: FormData bhejte waqt Content-Type header manually mat set karein
       const response = await authenticatedFetch(`${API_BASE_URL}${apiPaths.Equipment}`, {
         method: "POST",
         headers: getAuthHeaders(),
@@ -222,6 +271,23 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
             gap: "16px",
           }}
         >
+          <div className="project-form-field" style={{ gridColumn: "1 / -1", width: "100%" }}>
+            <span>Project<strong aria-hidden="true"> *</strong></span>
+            <SearchableSelect
+              options={projectOptions}
+              value={formValues.project}
+              onChange={(val) => setField("project", val)}
+              disabled={isLoadingProjects}
+              isLoading={isLoadingProjects}
+              required
+              placeholder={isLoadingProjects ? "Loading projects..." : "Select project"}
+              searchPlaceholder="Search project..."
+              ariaInvalid={Boolean(fieldErrors.project)}
+              ariaDescribedBy={fieldErrors.project ? "project-error" : undefined}
+            />
+            <FieldError field="project" errors={fieldErrors} />
+          </div>
+
           <label className="project-form-field" style={{ width: "100%" }}>
             <span>Equipment code<strong aria-hidden="true"> *</strong></span>
             <input
@@ -284,7 +350,6 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
             <FieldError field="status" errors={fieldErrors} />
           </label>
 
-          {/* Equipment Image Upload Field */}
           <div className="project-form-field" style={{ gridColumn: "1 / -1", width: "100%" }}>
             <span>Equipment image</span>
             <input
@@ -352,6 +417,7 @@ export function EquipmentAdd({ isModal = false, onClose, onSuccess }) {
         <FieldErrorSummary
           errors={fieldErrors}
           labels={{
+            project: "Project",
             equipment_code: "Equipment code",
             equipment_name: "Equipment name",
             description: "Description",

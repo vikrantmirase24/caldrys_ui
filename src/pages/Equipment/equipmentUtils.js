@@ -1,4 +1,5 @@
 export const initialEquipmentForm = {
+  project: "",
   equipment_code: "",
   equipment_name: "",
   description: "",
@@ -52,6 +53,17 @@ export function normalizeEquipment(raw) {
   const id = raw.id ?? raw.pk ?? raw.equipment_id;
   if (id === undefined || id === null) return null;
 
+  const projectObj = isObject(raw.project) ? raw.project : null;
+  const projectId = projectObj
+    ? projectObj.id ?? projectObj.pk ?? projectObj.project_id ?? ""
+    : raw.project ?? raw.project_id ?? "";
+  const projectName =
+    raw.project_name ??
+    projectObj?.project_name ??
+    projectObj?.name ??
+    projectObj?.project_code ??
+    "";
+
   const imageVal =
     raw.equipment_image ??
     raw.equipment_image_url ??
@@ -61,6 +73,8 @@ export function normalizeEquipment(raw) {
 
   return {
     id: String(id),
+    project: projectId !== undefined && projectId !== null ? String(projectId) : "",
+    project_name: String(projectName || ""),
     equipment_code: String(raw.equipment_code ?? ""),
     equipment_name: String(raw.equipment_name ?? ""),
     description: String(raw.description ?? ""),

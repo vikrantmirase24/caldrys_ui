@@ -60,11 +60,11 @@ export function Equipment() {
 
   const [viewRecord, setViewRecord] = useState(null);
   const [isViewingRecord, setIsViewingRecord] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
   const [deleteRecordTarget, setDeleteRecordTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [activeSectionEquipment, setActiveSectionEquipment] = useState(null);
 
-  // Show toast if redirected from standalone Add/Edit route
   useEffect(() => {
     if (location.state?.toast) {
       setToast(location.state.toast);
@@ -73,7 +73,14 @@ export function Equipment() {
   }, [location.state, location.pathname, navigate]);
 
   const getSearchValues = useCallback(
-    (rec) => [rec.equipment_code, rec.equipment_name, rec.description, rec.status],
+    (rec) => [
+      rec.project_name,
+      rec.project,
+      rec.equipment_code,
+      rec.equipment_name,
+      rec.description,
+      rec.status,
+    ],
     []
   );
 
@@ -213,8 +220,9 @@ export function Equipment() {
   function exportRecords() {
     downloadCsv(
       "calderys-equipment.csv",
-      ["Equipment code", "Equipment name", "Description", "Status"],
+      ["Project", "Equipment code", "Equipment name", "Description", "Status"],
       filteredRecords.map((record) => [
+        record.project_name || record.project || "",
         record.equipment_code,
         record.equipment_name,
         record.description,
@@ -255,7 +263,9 @@ export function Equipment() {
 
         <section className="project-view-heading">
           <div>
-            <div className="eyebrow"><span className="eyebrow-dot" /> MASTER DATA WORKSPACE</div>
+            <div className="eyebrow">
+              <span className="eyebrow-dot" /> MASTER DATA WORKSPACE
+            </div>
             <h1>Equipment</h1>
             <p className="welcome-copy">Manage equipment and its status.</p>
           </div>
@@ -309,11 +319,12 @@ export function Equipment() {
             <table className="project-table">
               <thead>
                 <tr>
-                  <th scope="col">Image</th>
+                  <th scope="col">Project</th>
                   <th scope="col">Equipment code</th>
                   <th scope="col">Equipment name</th>
                   <th scope="col">Description</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Image</th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
@@ -325,34 +336,49 @@ export function Equipment() {
                     const imageUrl = resolveImageUrl(record.equipment_image);
                     return (
                       <tr key={record.id}>
+                        <td>{record.project_name || record.project || "—"}</td>
+                        <td>{record.equipment_code || "—"}</td>
+                        <td className="project-name-cell">{record.equipment_name || "—"}</td>
+                        <td>{record.description || "—"}</td>
+                        <td>
+                          <StatusBadge status={record.status} />
+                        </td>
                         <td>
                           {imageUrl ? (
                             <img
                               src={imageUrl}
                               alt={record.equipment_name || "Equipment"}
                               style={{
-                                width: "40px",
-                                height: "40px",
+                                width: "42px",
+                                height: "42px",
                                 borderRadius: "6px",
                                 objectFit: "cover",
                                 border: "1px solid #e2e8f0",
                                 display: "block",
                                 background: "#f8fafc",
+                                cursor: "pointer",
+                              }}
+                              onClick={() =>
+                                setPreviewImage({
+                                  url: imageUrl,
+                                  alt: record.equipment_name || "Equipment image",
+                                })
+                              }
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
                               }}
                             />
                           ) : (
                             "—"
                           )}
                         </td>
-                        <td>{record.equipment_code || "—"}</td>
-                        <td className="project-name-cell">{record.equipment_name || "—"}</td>
-                        <td>{record.description || "—"}</td>
-                        <td><StatusBadge status={record.status} /></td>
                         <td>
                           <TableRowActions
                             label={record.equipment_name || record.id}
                             onView={() => void viewRecordDetails(record)}
-                            onEdit={() => setFormModal({ isOpen: true, mode: "edit", equipmentId: record.id })}
+                            onEdit={() =>
+                              setFormModal({ isOpen: true, mode: "edit", equipmentId: record.id })
+                            }
                             onDelete={() => {
                               setActionError("");
                               setDeleteRecordTarget(record);
@@ -362,7 +388,8 @@ export function Equipment() {
                                 className="master-data-related-button"
                                 type="button"
                                 disabled={!hasValidParentId}
-                                aria-label={`Manage sections for ${record.equipment_name || record.equipment_code || record.id}`}
+                                aria-label={`Manage sections for ${record.equipment_name || record.equipment_code || record.id
+                                  }`}
                                 onClick={() => {
                                   if (hasValidParentId) setActiveSectionEquipment(record);
                                 }}
@@ -377,7 +404,7 @@ export function Equipment() {
                   })
                 ) : (
                   <tr>
-                    <td className="project-table-empty" colSpan={6}>
+                    <td className="project-table-empty" colSpan={7}>
                       {isLoading ? (
                         <span className="unit-table-loading" role="status" aria-live="polite">
                           <span className="auth-spinner" />
@@ -448,6 +475,62 @@ export function Equipment() {
         </div>
       )}
 
+      {/* Image Only Preview Modal */}
+      {previewImage && (
+        <div
+          className="force-logout-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPreviewImage(null);
+          }}
+        >
+          <section
+            className="force-logout-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Equipment image preview"
+            style={{
+              maxWidth: "760px",
+              width: "92%",
+              padding: "16px",
+              textAlign: "center",
+            }}
+          >
+            <img
+              src={previewImage.url}
+              alt={previewImage.alt}
+              // style={{
+              //   maxWidth: "100%",
+              //   maxHeight: "65vh",
+              //   borderRadius: "10px",
+              //   objectFit: "contain",
+              //   background: "#f8fafc",
+              //   display: "block",
+              //   margin: "0 auto",
+              // }}
+              style={{
+                width: "100%",
+                height: "65vh",      
+                maxHeight: "75vh",
+                borderRadius: "10px",
+                objectFit: "contain", 
+                background: "#f8fafc",
+                display: "block",
+                margin: "0 auto",
+              }}
+            />
+            <div className="force-logout-actions" style={{ marginTop: "14px" }}>
+              <button
+                className="force-logout-cancel"
+                type="button"
+                onClick={() => setPreviewImage(null)}
+              >
+                Close
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {/* View Details Modal */}
       {viewRecord && (
         <div
@@ -472,7 +555,7 @@ export function Equipment() {
             )}
             {actionError && <StatusMessage type="error" message={actionError} />}
 
-            {viewRecord.equipment_image && (
+            {viewRecord.equipment_image ? (
               <div style={{ marginTop: "14px", marginBottom: "6px", textAlign: "center" }}>
                 <img
                   src={resolveImageUrl(viewRecord.equipment_image)}
@@ -484,51 +567,64 @@ export function Equipment() {
                     objectFit: "contain",
                     border: "1px solid #e2e8f0",
                     background: "#f8fafc",
+                    cursor: "pointer",
                   }}
+                  onClick={() =>
+                    setPreviewImage({
+                      url: resolveImageUrl(viewRecord.equipment_image),
+                      alt: viewRecord.equipment_name || "Equipment image",
+                    })
+                  }
                 />
+              </div>
+            ) : (
+              <div
+                style={{
+                  marginTop: "14px",
+                  marginBottom: "6px",
+                  padding: "14px",
+                  borderRadius: "10px",
+                  border: "1px dashed #cbd5e1",
+                  background: "#f8fafc",
+                  color: "#64748b",
+                  fontSize: "12px",
+                  textAlign: "center",
+                }}
+              >
+                No image uploaded
               </div>
             )}
 
             <dl className="unit-details-list">
-              <div><dt>Equipment code</dt><dd>{viewRecord.equipment_code || "—"}</dd></div>
-              <div><dt>Equipment name</dt><dd>{viewRecord.equipment_name || "—"}</dd></div>
-              <div><dt>Description</dt><dd>{viewRecord.description || "—"}</dd></div>
-              <div><dt>Status</dt><dd><StatusBadge status={viewRecord.status} /></dd></div>
-              {viewRecord.equipment_image ? (
-                <div style={{ marginTop: "14px", marginBottom: "6px", textAlign: "center" }}>
-                  <img
-                    src={resolveImageUrl(viewRecord.equipment_image)}
-                    alt={viewRecord.equipment_name || "Equipment"}
-                    style={{
-                      maxWidth: "100%",
-                      maxHeight: "220px",
-                      borderRadius: "10px",
-                      objectFit: "contain",
-                      border: "1px solid #e2e8f0",
-                      background: "#f8fafc",
-                    }}
-                  />
-                </div>
-              ) : (
-                <div
-                  style={{
-                    marginTop: "14px",
-                    marginBottom: "6px",
-                    padding: "14px",
-                    borderRadius: "10px",
-                    border: "1px dashed #cbd5e1",
-                    background: "#f8fafc",
-                    color: "#64748b",
-                    fontSize: "12px",
-                    textAlign: "center",
-                  }}
-                >
-                  No image uploaded
-                </div>
-              )}
+              <div>
+                <dt>Project</dt>
+                <dd>{viewRecord.project_name || viewRecord.project || "—"}</dd>
+              </div>
+              <div>
+                <dt>Equipment code</dt>
+                <dd>{viewRecord.equipment_code || "—"}</dd>
+              </div>
+              <div>
+                <dt>Equipment name</dt>
+                <dd>{viewRecord.equipment_name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Description</dt>
+                <dd>{viewRecord.description || "—"}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>
+                  <StatusBadge status={viewRecord.status} />
+                </dd>
+              </div>
             </dl>
             <div className="force-logout-actions">
-              <button className="force-logout-cancel" type="button" onClick={() => setViewRecord(null)}>
+              <button
+                className="force-logout-cancel"
+                type="button"
+                onClick={() => setViewRecord(null)}
+              >
                 Close
               </button>
             </div>

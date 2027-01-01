@@ -39,6 +39,23 @@ import MaterialMasterEdit from "./pages/MaterialMaster/MaterialMasterEdit.jsx";
 import { TwoBrick } from "./pages/2Brick/TwoBrick.jsx";
 import TwoBrickAdd from "./pages/2Brick/TwoBrickAdd.jsx";
 
+import User from "./pages/User/User.jsx";
+import UserAdd from "./pages/User/UserAdd.jsx";
+import UserEdit from "./pages/User/UserEdit.jsx";
+
+import IpWhitelist from "./pages/IpWhitelist/IpWhitelist.jsx";
+import IpWhitelistAdd from "./pages/IpWhitelist/IpWhitelistAdd.jsx";
+import IpWhitelistEdit from "./pages/IpWhitelist/IpWhitelistEdit.jsx";
+
+import Role from "./pages/Role/Role.jsx";
+import RoleAdd from "./pages/Role/RoleAdd.jsx";
+import RoleEdit from "./pages/Role/RoleEdit.jsx";
+
+import Menu from "./pages/Menus/Menu.jsx";
+import MenuAdd from "./pages/Menus/MenuAdd.jsx";
+import MenuEdit from "./pages/Menus/MenuEdit.jsx";
+
+
 function ProtectedRoute({ children }) {
   return hasAuthSession() ? children : <Navigate to="/login" replace />;
 }
@@ -83,6 +100,22 @@ export default function App() {
 
       <Route path="/Combination/TwoBrick/View" element={<ProtectedRoute><TwoBrick /></ProtectedRoute>} />
       <Route path="/Combination/TwoBrick/Add" element={<ProtectedRoute><TwoBrickAdd /></ProtectedRoute>} />
+
+      <Route path="/User/View" element={<ProtectedRoute><User /></ProtectedRoute>} />
+      <Route path="/User/Add" element={<ProtectedRoute><UserAdd /></ProtectedRoute>} />
+      <Route path="/User/Edit/:id" element={<ProtectedRoute><UserEdit /></ProtectedRoute>} />
+
+      <Route path="/IpWhitelist/View" element={<ProtectedRoute><IpWhitelist /></ProtectedRoute>} />
+      <Route path="/IpWhitelist/Add" element={<ProtectedRoute><IpWhitelistAdd /></ProtectedRoute>} />
+      <Route path="/IpWhitelist/Edit/:id" element={<ProtectedRoute><IpWhitelistEdit /></ProtectedRoute>} />
+
+      <Route path="/Role/View" element={<ProtectedRoute><Role /></ProtectedRoute>} />
+      <Route path="/Role/Add" element={<ProtectedRoute><RoleAdd /></ProtectedRoute>} />
+      <Route path="/Role/Edit/:id" element={<ProtectedRoute><RoleEdit /></ProtectedRoute>} />
+
+      <Route path="/Menu/View" element={<ProtectedRoute><Menu /></ProtectedRoute>} />
+      <Route path="/Menu/Add" element={<ProtectedRoute><MenuAdd /></ProtectedRoute>} />
+      <Route path="/Menu/Edit/:id" element={<ProtectedRoute><MenuEdit /></ProtectedRoute>} />
 
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>

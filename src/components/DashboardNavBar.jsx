@@ -21,7 +21,10 @@ const dashboardMenus = [
 ];
 
 const userMenus = [
-  { id: "employee", label: "Employee", href: "/Employee/View", pathPrefix: "/Employee/" },
+  { id: "menu", label: "Menu", href: "/Menu/View", pathPrefix: "/Menu/" },
+  { id: "employee", label: "Employee", href: "/User/View", pathPrefix: "/User/" },
+  { id: "role", label: "Role", href: "/Role/View", pathPrefix: "/User/Role/" },
+  { id: "ip_whitelist", label: "IP Whitelist", href: "/IpWhitelist/View", pathPrefix: "/User/IPWhitelist/" },
 ];
 
 const combinationMenus = [
